@@ -1,0 +1,4 @@
+# comment: * doesn’t include /
+# comment: ** includes /
+*__pycache__*
+*.idea*
