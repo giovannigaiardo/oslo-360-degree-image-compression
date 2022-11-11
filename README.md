@@ -48,7 +48,7 @@ python ./generate_and_save_healpix_oslo_struct.py -o ../oslo_data/neighbor_struc
 * `[-hr|--healpix-res]`: Resolution of HEALPix sampling.
 * `[-pr|--patch-res]`: Resolution of the HEALPix patches.
 
-**Note**: In our paper we used the following values for the pair ``(-hr, -pr)`: `{(10, 8), (9, 7), (8, 6), (7, 5), (6, 4), (5, 3), (4, 2)}`. For the fist element in the set, i.e. `(10, 8)`, `hr=10` determines the input resolution of HEALPix images which is equivalent to 12x2^(10)x2^(10)=12582912 pixels (a resolution almost equal to 4K for 2D equirectangular images), and `pr=8`determines the patch size of `2^(8)x2^(8)=256x256` as it is suggested in [[1]](#1). The remaining pairs in the set refer to downsampled healpix resolution and their corresponding patch size used in auto-encoder architectures explained in [[1]](#1), [[2]](#2). So, to construct the rest we do:
+**Note**: In our paper we used the following values for the pair `(-hr, -pr)`: `{(10, 8), (9, 7), (8, 6), (7, 5), (6, 4), (5, 3), (4, 2)}`. For the fist element in the set, i.e., `(10, 8)`, `hr=10` determines the input resolution of HEALPix images which is equivalent to 12x2^(10)x2^(10)=12582912 pixels (a resolution almost equal to 4K for 2D equirectangular images), and `pr=8`determines the patch size of `2^(8)x2^(8)=256x256` as it is suggested in [[1]](#1). The remaining pairs in the set refer to downsampled healpix resolution and their corresponding patch size used in auto-encoder architectures explained in [[1]](#1), [[2]](#2). So, to construct the rest we do:
 
 ```
 python ./generate_and_save_healpix_oslo_struct.py -o ../oslo_data/neighbor_structure -hr 9 -pr 7
