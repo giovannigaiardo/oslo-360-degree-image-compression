@@ -67,7 +67,7 @@ The training is done using `main_sphere_compression.py` script. Two architecture
 ```
 python ./main_sphere_compression.py --gpu -m SphereScaleHyperprior -nd ../oslo_data/neighbor_structure -i ../oslo_data/Healpix_res_10/train.txt -o ../oslo_data/scaleHyperprior_lambda0.0018 --lambda 0.0018 -q 1 --dataloader-num-workers 2 -bst 10 --checkpoint-interval 10 --no-scheduler
 ``` 
-**Note**: If you get `segmentation fault (core dumped)` while running the training, please double check that the torch version is compatible with `torch_geometric` ([PyG (PyTorch Geometric)](https://pytorch-geometric.readthedocs.io/en/latest/notes/installation.html)) version.
+**Note**: If you get `segmentation fault (core dumped)` while running the training, please double check that the torch version is compatible with `torch_geometric` ([PyG](https://pytorch-geometric.readthedocs.io/en/latest/notes/installation.html)) version.
 
 **Arguments description**:
 
