@@ -70,7 +70,7 @@ class HEALPixNCrop(object):
         if self.mode is "fixed_shuffle":
             self.patch_ids = random.sample(range(self.n_divisions), self.n) # Return a n length list of unique elements chosen from range(self.n_divisions)
         elif self.mode is "fixed_north_to_south_sweep":
-            id_in_ring_scheme = np.linspace(0, self.n_divisions-1, num=self.n, dtype=np.int)
+            id_in_ring_scheme = np.linspace(0, self.n_divisions-1, num=self.n, dtype=int)
             self.patch_ids = hp.ring2nest(nside_patch, id_in_ring_scheme)
 
     def __call__(self, sample):

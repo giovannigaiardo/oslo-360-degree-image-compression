@@ -40,7 +40,7 @@ class HealpixGraphLoader:
         if patch_res is None:
             nside = hp.order2nside(sampling_res)  # == 2 ** sampling_resolution
             nPix = hp.nside2npix(nside)
-            pixel_id = np.arange(0, nPix, dtype=np.int)
+            pixel_id = np.arange(0, nPix, dtype=int)
             graph_structure, _ = hp_utils.healpix_weightmatrix(resolution=sampling_res,
                                                                weight_type=self.weight_type,
                                                                use_geodesic=self.use_geodesic,

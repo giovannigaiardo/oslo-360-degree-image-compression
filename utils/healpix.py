@@ -75,7 +75,7 @@ def k_hop_healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.
 
     # SW(0), W(1), NW(2), N(3), NE(4), E(5), SE(6) and S(7)
     # The next array just indicates where to search at each pixel for the outer hop
-    whereToSearchNeighbor = np.full(utils_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=num_hops - 1), 0, dtype=np.int)
+    whereToSearchNeighbor = np.full(utils_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=num_hops - 1), 0, dtype=int)
 
     for a in range(1, n_firstHopNeighbors):
         for h in range(1, num_hops):
@@ -563,7 +563,7 @@ def mollw(map, xsize, bilinear_interpolation=True, isNest=True):
 def get_all_neighbours(resolution=6, nest=True, nodes_id=None, neighborhood_connection = 1):
     nside = hp.order2nside(resolution)
     n_cols = (2 * neighborhood_connection + 1) * (2 * neighborhood_connection + 1) - 1
-    neighbors = np.full((nodes_id.shape[0], n_cols), -1, dtype=np.int)
+    neighbors = np.full((nodes_id.shape[0], n_cols), -1, dtype=int)
 
     # first hop
     neighbors[:, 0:8] = hp.get_all_neighbours(nside, nodes_id).transpose()
