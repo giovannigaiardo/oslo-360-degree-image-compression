@@ -104,7 +104,7 @@ def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, op
     healpix_resolution_patch_level = hp.nside2order(hp.npix2nside(n_patches)) if not noPatching else None
     list_res = [sample_res + offset if noPatching else (sample_res + offset, patch_res + offset) for offset in model.get_resOffset()]
 
-    progress = common_utils.ProgressMeter(len(train_dataloader), [batch_time, data_time, loss, aux_loss], prefix="Epoch: [{}]".format(epoch))
+    progress = common_utils.ProgressMeter(len(train_dataloader), [batch_time, data_time, loss, aux_loss], prefix=f"Epoch: [{epoch}]")
 
     end = time.time()
     for batch_id, input in enumerate(train_dataloader):
@@ -145,7 +145,7 @@ def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, op
             loss_aux.backward()
 
             if folder_plot_grad:
-                fileaddr = os.path.join(folder_plot_grad, "epoch_{:03d}_batchID_{:03d}".format(epoch, batch_id))
+                fileaddr = os.path.join(folder_plot_grad, f"epoch_{epoch:03d}_batchID_{batch_id:03d}")
                 common_pytorch.plot_grad_flow(model.named_parameters(), fileaddr)
 
 
@@ -199,7 +199,7 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
 
     if print_freq is not None:
         progress = common_utils.ProgressMeter(len(test_dataloader), [batch_time, data_time, loss, aux_loss, mse],
-                                              prefix="Test/Validation Epoch: [{}]".format(epoch))
+                                              prefix=f"Test/Validation Epoch: [{epoch}]")
 
     if visFolder:
         os.makedirs(visFolder, exist_ok=True)
@@ -257,8 +257,8 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
 
                     diff = (out_net["x_hat"] - decompressed["x_hat"]).abs()
                     diff_in_bits = (theoretical_rates - actual_rates).abs()
-                    print("max difference={}, min difference={}".format(diff.max(), diff.min()))
-                    print("diff in bits={}, ratio (compressed/training)={}%".format(diff_in_bits, torch.div(actual_rates, theoretical_rates)), flush=True)
+                    print(f"max difference={diff.max()}, min difference={diff.min()}")
+                    print(f"diff in bits={diff_in_bits}, ratio (compressed/training)={torch.div(actual_rates, theoretical_rates)}%", flush=True)
                     isCloseReconstruction = torch.allclose(out_net["x_hat"], decompressed["x_hat"], atol=1e-06, rtol=0)
                     if not isCloseReconstruction:
                         warnings.warn("The output of decompressed image is not equal to image")
@@ -303,7 +303,7 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                         plt.close()
 
                     colors_reconstructed = reconstructed_output[img_id].detach().cpu().numpy()
-                    filename_reconstructed = filename_common + ("_epoch_{:03d}".format(epoch) if epoch is not None else "") + "_reconstructed"
+                    filename_reconstructed = filename_common + (f"_epoch_{epoch:03d}" if epoch is not None else "") + "_reconstructed"
                     # Save in png mollview projection
                     hp.visufunc.mollview(bgr2gray(colors_reconstructed), fig=2, cmap=plt.cm.gray, nest=True, min=0., max=1., title="Reconstructed gray", xsize=1200, cbar=False)
                     plt.savefig(os.path.join(visFolder, filename_reconstructed + ".png"), bbox_inches='tight', dpi=300)
@@ -315,7 +315,7 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
         with open(os.path.join(visFolder, "rates.txt"), 'w') as f:
             f.write("#This line is a comment. The first column is the filename, the second is the estimated rate, and the third is the actual rate\n")
             for d in list_name_and_rates:
-                f.write("{}\t{}\t{}\n".format(d["filename"], d["theoretical_rate"], d["actual_rate"]))
+                f.write(f"{d['filename']}\t{d['theoretical_rate']}\t{d['actual_rate']}\n")
 
 
 
@@ -329,7 +329,7 @@ def save_config(list_dicts, output_folder, filename=None):
     with open(output_fileAddr, 'w') as f:
         for dict in list_dicts:
             for key,val in dict.items():
-                f.write("{:_<40}: {}\n".format(key, str(val)))  # check this for all kinds of formatting
+                f.write(f"{key:_<40}: {str(val)}\n")  # check this for all kinds of formatting
             f.write("="*60+"\n")
 
 def save_checkpoint(state_dics, is_best, output_folder, filename=None):
@@ -337,7 +337,7 @@ def save_checkpoint(state_dics, is_best, output_folder, filename=None):
     if filename:
         output_fileAddr = os.path.join(output_folder, filename)
     else:
-        output_fileAddr = os.path.join(output_folder, "checkpoint_{:03d}".format(state_dics["epoch"]))
+        output_fileAddr = os.path.join(output_folder, f"checkpoint_{state_dics['epoch']:03d}")
     output_fileAddr += ".pth.tar"
     torch.save(state_dics, output_fileAddr)
     if is_best:
@@ -424,7 +424,7 @@ def main():
 
     print("=========== printing args ===========")
     for key, val in args.__dict__.items():
-        print("{:_<40}: {}\n".format(key, val))  # check this for all kinds of formatting
+        print(f"{key:_<40}: {val}\n")  # check this for all kinds of formatting
     print("=" * 60 + "\n")
 
     if args.seed is not None:
@@ -535,7 +535,7 @@ def main():
         valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if args.foldername_valtest is not None else None
 
         loss_test = test_epoch(test_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, checkWithActualCompression=True)
-        print("Loss test:", ', '.join(['{}={:6.4f}'.format(k, v) for k, v in loss_test.items()]), flush=True)
+        print("Loss test:", ', '.join([f'{k}={v:6.4f}' for k, v in loss_test.items()]), flush=True)
         os.makedirs(args.out_dir, exist_ok=True)
         output_fileAddr = os.path.join(args.out_dir, "test_results.npz")
         np.savez(output_fileAddr, loss_test=loss_test)
@@ -562,18 +562,18 @@ def main():
         loss_train= train_epoch(train_dataloader, struct_loader, net, criterion, optimizer, optimizer_aux, args.patch_res_train, args.n_patch_per_sample, args.print_freq, epoch, args.clip_max_norm, plotGradFolder)
 
         if epoch == 0:
-            print("saving config.txt file in {}".format(args.out_dir), flush=True)
+            print(f"saving config.txt file in {args.out_dir}", flush=True)
             save_config([args.__dict__, n_parameters_dict, {"seedValue":seedValue}], args.out_dir, filename="config.txt")
 
         list_mean_losses[epoch] = loss_train
-        print("Loss train: Epoch [{:04n}/{:04n}]:".format(epoch, args.max_epochs), ', '.join(['{}={:6.4f}'.format(k, v) for k, v in loss_train.items()]), flush=True)
+        print(f"Loss train: Epoch [{epoch:04n}/{args.max_epochs:04n}]:", ', '.join([f'{k}={v:6.4f}' for k, v in loss_train.items()]), flush=True)
 
         if args.validation_data:  # validation data
             saveVis = ((epoch % args.interval_save_valtest == 0) or (epoch == args.max_epochs-1)) and args.foldername_valtest is not None
             valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if saveVis else None
             loss_validation = test_epoch(validation_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, epoch)
             list_mean_losses_validation[epoch] = loss_validation
-            print("Loss validation: Epoch [{:04n}/{:04n}]:".format(epoch, args.max_epochs), ', '.join(['{}={:6.4f}'.format(k, v) for k, v in loss_validation.items()]), flush=True)
+            print(f"Loss validation: Epoch [{epoch:04n}/{args.max_epochs:04n}]:", ', '.join([f'{k}={v:6.4f}' for k, v in loss_validation.items()]), flush=True)
             if not args.no_scheduler:
                 scheduler.step(loss_validation["loss"])
                 scheduler_aux.step(loss_validation["aux_loss"])

@@ -17,7 +17,7 @@ def main():
     args = parser.parse_args()
     print("=========== printing args ===========")
     for key, val in args.__dict__.items():
-        print("{:_<40}: {}\n".format(key, val))  # check this for all kinds of formatting
+        print(f"{key:_<40}: {val}\n")  # check this for all kinds of formatting
     print("=" * 60 + "\n")
 
 

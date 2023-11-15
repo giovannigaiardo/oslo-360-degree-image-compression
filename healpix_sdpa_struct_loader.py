@@ -23,13 +23,13 @@ class HealpixSdpaStructLoader:
             num_hops = 1
 
         if self.folder:
-            filename = "sdpa_{}_{}_{}_{}_{}_{}".format(self.weight_type, self.normalization_method, self.use_geodesic, self.use_4connectivity, sampling_res, num_hops)
+            filename = f"sdpa_{self.weight_type}_{self.normalization_method}_{self.use_geodesic}_{self.use_4connectivity}_{sampling_res}_{num_hops}"
             if patch_res:
-                filename = filename + "_{}_{}_{}".format(patch_res, patch_id, self.cutGraph)
+                filename = filename + f"_{patch_res}_{patch_id}_{self.cutGraph}"
             filename += ".pth"
             file_address = os.path.join(self.folder, filename)
             if os.path.isfile(file_address):
-                # print("Loading file {}".format(file_address))
+                # print(f"Loading file {file_address}")
                 data_dict = torch.load(file_address)
                 index = data_dict.get("index", None)
                 weight = data_dict.get("weight", None)
@@ -65,7 +65,7 @@ class HealpixSdpaStructLoader:
             # index[~valid_neighbors] = 0
             # weight[~valid_neighbors] = 0
             if self.folder:
-                print("Saving file {}".format(file_address))
+                print(f"Saving file {file_address}")
                 torch.save({"index": index, "weight": weight, "mask_valid": valid_neighbors}, file_address)
 
             return index, weight, valid_neighbors
@@ -77,7 +77,7 @@ class HealpixSdpaStructLoader:
         self.normalization_method = tmp_norm # return back to the original normalization
 
         n_patches, nPix_per_patch = self.getPatchesInfo(sampling_res, patch_res)
-        assert patch_id >=0 and patch_id < n_patches, "patch_id={} is not in valid range [0, {})".format(patch_id, n_patches)
+        assert patch_id >=0 and patch_id < n_patches, f"patch_id={patch_id} is not in valid range [0, {n_patches})"
 
         # https://github.com/rusty1s/pytorch_geometric/issues/1205
         # https://github.com/rusty1s/pytorch_geometric/issues/973
@@ -112,7 +112,7 @@ class HealpixSdpaStructLoader:
         # weight[~valid_neighbors] = 0
 
         if self.folder:
-            print("Saving file {}".format(file_address))
+            print(f"Saving file {file_address}")
             torch.save({"index": index,
                         "weight": weight,
                         "mask_valid": valid_neighbors,

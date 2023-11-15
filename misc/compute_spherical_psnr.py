@@ -168,7 +168,7 @@ def main(argv):
     args = parser.parse_args(argv)
     print("=========== printing args ===========")
     for key, val in args.__dict__.items():
-        print("{:_<40}: {}\n".format(key, val))  # check this for all kinds of formatting
+        print(f"{key:_<40}: {val}\n")  # check this for all kinds of formatting
     print("=" * 60 + "\n")
 
 
@@ -213,7 +213,7 @@ def main(argv):
         for i, uncompressed_filename in enumerate(test_dataset.list_filenames):
         
             image_name = get_imagename(uncompressed_filename, args.test_files_prefix, args.test_files_suffix)
-            print("Analyzing image {} [{:04n}/{:04n}]".format(image_name, i, len(test_dataset.list_filenames)), flush=True)
+            print(f"Analyzing image {image_name} [{i:04n}/{len(test_dataset.list_filenames):04n}]", flush=True)
 
             orig_addr = os.path.join(args.original_dir, args.original_prefix+image_name+args.original_suffix+"."+args.original_ext)
             orig_img = load_image(orig_addr)

@@ -19,13 +19,13 @@ class HealpixGraphLoader:
     def getGraph(self, sampling_res, patch_res=None, num_hops=None, patch_id=None):
 
         if self.folder:
-            filename = "{}_{}_{}_{}".format(self.weight_type, self.use_geodesic, self.use_4connectivity, sampling_res)
+            filename = f"{self.weight_type}_{self.use_geodesic}_{self.use_4connectivity}_{sampling_res}"
             if patch_res:
-                filename = filename + "_{}_{}_{}".format(patch_res, num_hops, patch_id)
+                filename = filename + f"_{patch_res}_{num_hops}_{patch_id}"
             filename += ".pth"
             file_address = os.path.join(self.folder, filename)
             if os.path.isfile(file_address):
-                # print("Loading file {}".format(file_address))
+                # print(f"Loading file {file_address}")
                 data_dict = torch.load(file_address)
                 index = data_dict.get("index", None)
                 weight = data_dict.get("weight", None)
@@ -52,8 +52,8 @@ class HealpixGraphLoader:
             index = torch.from_numpy(graph_structure[0])
             weight = torch.from_numpy(graph_structure[1])
             if self.folder:
-                print("Saving file {}".format(file_address))
-                torch.save({"index": index, "weight": weight}, file_address)
+                print(f"Saving file {file_address}") # type: ignore
+                torch.save({"index": index, "weight": weight}, file_address) # type: ignore
             return index, weight
 
         index, weight = self.getGraph(sampling_res=sampling_res)
@@ -63,7 +63,7 @@ class HealpixGraphLoader:
             raise ValueError("num_hops must be given when we are splitting the graph to patches")
 
         n_patches, nPix_per_patch = self.getPatchesInfo(sampling_res, patch_res)
-        assert patch_id >=0 and patch_id < n_patches, "patch_id={} is not in valid range [0, {})".format(patch_id, n_patches)
+        assert patch_id >=0 and patch_id < n_patches, f"patch_id={patch_id} is not in valid range [0, {n_patches})"
 
         # https://github.com/rusty1s/pytorch_geometric/issues/1205
         # https://github.com/rusty1s/pytorch_geometric/issues/973
@@ -74,7 +74,7 @@ class HealpixGraphLoader:
                                                                                           relabel_nodes=True)
         sub_edge_weight = weight[edge_mask]
         if self.folder:
-            print("Saving file {}".format(file_address))
+            print(f"Saving file {file_address}") # type: ignore
             torch.save({"index": sub_edge_index,
                         "weight": sub_edge_weight,
                         "nodes": subset,
@@ -87,11 +87,11 @@ class HealpixGraphLoader:
         assert exterior_hop_number >= interior_hop_number, "num_hops_larger must be greater than num_hops_smaller"
         if self.folder:
             # Note self.weight_type, self.use_geodesic does not change anything in the mapping. So we can use
-            filename = "hopToHop_{}_{}_{}_{}_{}".format(self.use_4connectivity, sampling_res, patch_res, patch_id, exterior_hop_number, interior_hop_number)
+            filename = f"hopToHop_{self.use_4connectivity}_{sampling_res}_{patch_res}_{patch_id}_{exterior_hop_number}"
             filename += ".pth"
             file_address = os.path.join(self.folder, filename)
             if os.path.isfile(file_address):
-                # print("Loading hop to hop file {}".format(file_address))
+                # print(f"Loading hop to hop file {file_address}")
                 data_dict = torch.load(file_address)
                 mapping = data_dict.get("map_hop_to_hop", None)
                 return mapping
@@ -102,9 +102,8 @@ class HealpixGraphLoader:
                                                                 num_hops=exterior_hop_number - interior_hop_number,
                                                                 relabel_nodes=True)
         if self.folder:
-            print("Saving hop to hop file {}".format(file_address))
-            torch.save({"map_hop_to_hop": mapping},
-                       file_address)
+            print(f"Saving hop to hop file {file_address}")
+            torch.save({"map_hop_to_hop": mapping}, file_address)
         return mapping
 
     def getPatchesInfo(self, sampling_res, patch_res):

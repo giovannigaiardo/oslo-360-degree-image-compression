@@ -215,7 +215,7 @@ def k_hop_healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.
         # further test, remove it later
         arr = hop_neighbors[row, :]
         arr = arr[arr != -1]
-        assert set(arr) == set(np.concatenate(nodes_at_kth_hop)), "the two arrays are not equal for pixel id {}".format(id)
+        assert set(arr) == set(np.concatenate(nodes_at_kth_hop)), f"the two arrays are not equal for pixel id {id}"
 
         corresponding_neighbors_id = hop_neighbors[row, :]
         # Remove pixels that are out of our indexes of interest (part of sphere).
@@ -374,7 +374,7 @@ def healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.float3
 
 log2_dict= {2**1:1, 2**2:2, 2**3:3, 2**4:4, 2**5:5, 2**6:6, 2**7:7}
 
-def healpix_getChildrenPixels(resolution, upsampling_width=2, nodes_id= None, nest=True):
+def healpix_getChildrenPixels(resolution, upsampling_width=2, nodes_id=None, nest=True):
 
     nside = hp.order2nside(resolution)
 

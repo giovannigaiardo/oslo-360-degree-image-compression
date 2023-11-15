@@ -24,7 +24,7 @@ def main(argv):
 
     print("=========== printing args ===========")
     for key, val in args.__dict__.items():
-        print("{:_<40}: {}\n".format(key, val))  # check this for all kinds of formatting
+        print(f"{key:_<40}: {val}\n")  # check this for all kinds of formatting
     print("=" * 60 + "\n")
 
     struct_loader = healpix_sdpa_struct_loader.HealpixSdpaStructLoader(weight_type=args.weight_type,
@@ -34,15 +34,15 @@ def main(argv):
                                                                        cutGraphForPatchOutside=not args.consider_outside_patch,
                                                                        load_save_folder=args.out_dir)
     n_patches, _ = struct_loader.getPatchesInfo(sampling_res=args.healpix_res, patch_res=args.patch_res)
-    print("# patches={}".format(n_patches))
+    print(f"# patches={n_patches}")
     start_time_total = time.time()
     for patch_id in range(n_patches):
         start_time_patch = time.time()
         struct_loader.getStruct(sampling_res=args.healpix_res, num_hops=args.num_hops, patch_res=args.patch_res, patch_id=patch_id)
         end_time_patch = time.time()
-        print("Patch {} finished in {} seconds".format(patch_id, end_time_patch-start_time_patch), flush=True)
+        print(f"Patch {patch_id} finished in {end_time_patch-start_time_patch} seconds", flush=True)
     end_time_total = time.time()
-    print("--- {} seconds in total ---".format(end_time_total - start_time_total))
+    print(f"--- {end_time_total - start_time_total} seconds in total ---")
 
 
 if __name__ == "__main__":

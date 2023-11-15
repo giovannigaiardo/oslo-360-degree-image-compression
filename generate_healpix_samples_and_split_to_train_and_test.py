@@ -32,7 +32,7 @@ def main(argv):
     args = parser.parse_args(argv)
     print("=========== printing args ===========")
     for key, val in args.__dict__.items():
-        print("{:_<40}: {}\n".format(key, val))  # check this for all kinds of formatting
+        print(f"{key:_<40}: {val}\n")  # check this for all kinds of formatting
     print("=" * 60 + "\n")
 
 #    assert args.no_set_separation == args.run_healpix_sampling, "if no-set-separation is set, then run-healpix-sampling must be set"
@@ -52,14 +52,14 @@ def main(argv):
     list_files = glob.glob(img_dir + '/**/*' + img_ext, recursive=True)
     random.shuffle(list_files) # shuffling the file list
     os.makedirs(out_dir, exist_ok=True)
-    print("write files in {}".format(out_dir))
+    print(f"write files in {out_dir}")
 
 
     list_np_filename = [None] * len(list_files)
 
     for i, file_path in enumerate(list_files):
         img_filename = os.path.splitext(os.path.basename(file_path))[0]
-        np_filename = "healpix_sampling_res_{}_".format(healpix_res)+img_filename+".npy"
+        np_filename = f"healpix_sampling_res_{healpix_res}_"+img_filename+".npy"
         list_np_filename[i] = np_filename
         np_fileAddress = os.path.join(out_dir, np_filename)
         if run_healpixSampling:
@@ -68,9 +68,9 @@ def main(argv):
             colors = hp_utils.sampleEquirectangularForHEALPix(np.array(I), nside, interpolation=args.interpolation, nest=True)
             np.save(np_fileAddress, colors)
         else:
-            assert os.path.isfile(np_fileAddress), "file {} does not exist".format(np_fileAddress)
+            assert os.path.isfile(np_fileAddress), f"file {np_fileAddress} does not exist"
 
-        # print("file[{}]={} \t -> {} \t -> {}".format(i, file_path, img_filename, np_fileAddress))
+        # print(f"file[{i}]={file_path} \t -> {img_filename} \t -> {np_fileAddress}")
 
     print(list_np_filename)
     if not args.no_set_separation:
@@ -78,7 +78,7 @@ def main(argv):
         # the files in list_np_filename is already shuffled in random.shuffle(list_files)
         n_train = round(ratio_train * len(list_np_filename))
         n_validation = round(ratio_validation * len(list_np_filename))
-        print("# train={}, #validation={}, # test={}, # total={}".format(n_train, n_validation, len(list_np_filename)-(n_train+n_validation), len(list_np_filename)))
+        print(f"# train={n_train}, #validation={n_validation}, # test={len(list_np_filename)-(n_train+n_validation)}, # total={len(list_np_filename)}")
         list_train_filename = list_np_filename[:n_train]
         list_validation_filename  = list_np_filename[n_train:n_train+n_validation]
         list_test_filename = list_np_filename[n_train + n_validation:]
