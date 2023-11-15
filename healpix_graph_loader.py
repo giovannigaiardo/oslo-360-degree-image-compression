@@ -2,8 +2,9 @@ import os
 import torch
 import numpy as np
 import healpy as hp
-import torch_geometric
+from torch_geometric import utils as torch_g_utils
 from utils import healpix as hp_utils
+# pyright: reportGeneralTypeIssues=warning
 
 class HealpixGraphLoader:
     def __init__(self, weight_type, use_geodesic, use_4connectivity, load_save_folder=None):
@@ -16,7 +17,7 @@ class HealpixGraphLoader:
         if self.folder:
             os.makedirs(self.folder, exist_ok=True)
 
-    def getGraph(self, sampling_res, patch_res=None, num_hops=None, patch_id=None):
+    def getGraph(self, sampling_res, patch_res=None, num_hops=None, patch_id=-1) -> tuple:
 
         if self.folder:
             filename = f"{self.weight_type}_{self.use_geodesic}_{self.use_4connectivity}_{sampling_res}"
@@ -36,7 +37,6 @@ class HealpixGraphLoader:
                 return index, weight, nodes, mapping
 
 
-
         if patch_res is None:
             nside = hp.order2nside(sampling_res)  # == 2 ** sampling_resolution
             nPix = hp.nside2npix(nside)
@@ -52,8 +52,8 @@ class HealpixGraphLoader:
             index = torch.from_numpy(graph_structure[0])
             weight = torch.from_numpy(graph_structure[1])
             if self.folder:
-                print(f"Saving file {file_address}") # type: ignore
-                torch.save({"index": index, "weight": weight}, file_address) # type: ignore
+                print(f"Saving file {file_address}")
+                torch.save({"index": index, "weight": weight}, file_address)
             return index, weight
 
         index, weight = self.getGraph(sampling_res=sampling_res)
@@ -68,13 +68,13 @@ class HealpixGraphLoader:
         # https://github.com/rusty1s/pytorch_geometric/issues/1205
         # https://github.com/rusty1s/pytorch_geometric/issues/973
         interested_nodes = torch.arange(nPix_per_patch * patch_id, nPix_per_patch * (patch_id + 1), dtype=torch.long)
-        subset, sub_edge_index, mapping, edge_mask = torch_geometric.utils.k_hop_subgraph(interested_nodes,
+        subset, sub_edge_index, mapping, edge_mask = torch_g_utils.k_hop_subgraph(interested_nodes,
                                                                                           edge_index=index,
                                                                                           num_hops=num_hops,
                                                                                           relabel_nodes=True)
         sub_edge_weight = weight[edge_mask]
         if self.folder:
-            print(f"Saving file {file_address}") # type: ignore
+            print(f"Saving file {file_address}")
             torch.save({"index": sub_edge_index,
                         "weight": sub_edge_weight,
                         "nodes": subset,
@@ -98,7 +98,7 @@ class HealpixGraphLoader:
 
         _, _, interested_nodes, _ = self.getGraph(sampling_res=sampling_res, patch_res=patch_res, num_hops=interior_hop_number, patch_id=patch_id)
         index, _ = self.getGraph(sampling_res=sampling_res)
-        _, _, mapping, _ = torch_geometric.utils.k_hop_subgraph(interested_nodes, edge_index=index,
+        _, _, mapping, _ = torch_g_utils.k_hop_subgraph(interested_nodes, edge_index=index, # type: ignore
                                                                 num_hops=exterior_hop_number - interior_hop_number,
                                                                 relabel_nodes=True)
         if self.folder:
@@ -127,7 +127,7 @@ class HealpixGraphLoader:
         list_patch_res_conv[0] = patch_resolution
 
         patching = False
-        if all(v is not None for v in [patch_resolution, patch_id]) and (patch_resolution > 0):
+        if (patch_id is not None) and (patch_resolution is not None) and (patch_resolution > 0):
             patching = True
 
         for l in range(1, nconv_layers):
@@ -198,7 +198,7 @@ class HealpixGraphLoader:
                 l_first = next((i for i in reversed(range(l+1)) if list_sampling_res_conv[l] != list_sampling_res_conv[i]), -1) + 1
                 aggregated_K = np.sum(K[l_first:l+1])  # casacde of conv layers at the same resolution has an effective hop equal to sum of each hop
 
-                parent_nodes, index, _, edge_mask = torch_geometric.utils.k_hop_subgraph(parent_nodes, edge_index=index,
+                parent_nodes, index, _, edge_mask = torch_g_utils.k_hop_subgraph(parent_nodes, edge_index=index,
                                                                                         num_hops=aggregated_K + 1,
                                                                                         relabel_nodes=True)
                 weight = weight[edge_mask]
@@ -222,7 +222,7 @@ class HealpixGraphLoader:
                 "output_sampling_res": highest_sampling_res, "output_patch_res": highest_patch_res}
 
 
-    def getLayerGraphs(self, scaling_factor_downsampling, hop_downsampling, scaling_factor_upsampling, hop_upsampling, upsampled_resolution, patch_upsampled_resolution=None, patch_id=None):
+    def getLayerGraphs(self, scaling_factor_downsampling, hop_downsampling, scaling_factor_upsampling, hop_upsampling, upsampled_resolution, patch_upsampled_resolution=None, patch_id=-1):
 
         assert len(scaling_factor_downsampling) == len(hop_downsampling), "number of layers between scale factor and hops must be equal"
         nlayers_downsampling = len(scaling_factor_downsampling)
@@ -231,7 +231,7 @@ class HealpixGraphLoader:
 
 
         patching = False
-        if all(v is not None for v in [patch_upsampled_resolution, patch_id]) and (patch_upsampled_resolution > 0):
+        if (patch_id is not None) and (patch_upsampled_resolution is not None) and (patch_upsampled_resolution > 0):
             patching = True
 
         list_downsampling_res_conv, list_downsampling_patch_res_conv = [[None] * nlayers_downsampling for i in range(2)]
@@ -327,7 +327,7 @@ class HealpixGraphLoader:
             l_first = next((i for i in reversed(range(nlayers_downsampling)) if list_downsampling_res_conv[-1] != list_downsampling_res_conv[i]), -1) + 1
             aggregated_K = np.sum(hop_downsampling[l_first:])  # casacde of conv layers at the same resolution has an effective hop equal to sum of each hop
 
-            nodes, index, mapping, edge_mask = torch_geometric.utils.k_hop_subgraph(nodes, edge_index=index,
+            nodes, index, mapping, edge_mask = torch_g_utils.k_hop_subgraph(nodes, edge_index=index,
                                                                                     num_hops=aggregated_K + 1,
                                                                                     relabel_nodes=True)
             weight = weight[edge_mask]
@@ -346,7 +346,7 @@ class HealpixGraphLoader:
                 l_first = next((i for i in reversed(range(l + 1)) if list_downsampling_res_conv[l] != list_downsampling_res_conv[i]), -1) + 1
                 aggregated_K = np.sum(hop_downsampling[l_first:l + 1])  # casacde of conv layers at the same resolution has an effective hop equal to sum of each hop
 
-                nodes, index, mapping, edge_mask = torch_geometric.utils.k_hop_subgraph(nodes, edge_index=index,
+                nodes, index, mapping, edge_mask = torch_g_utils.k_hop_subgraph(nodes, edge_index=index,
                                                                                         num_hops=aggregated_K + 1,
                                                                                         relabel_nodes=True)
                 weight = weight[edge_mask]

@@ -17,7 +17,7 @@ class HealpixSdpaStructLoader:
         if self.folder:
             os.makedirs(self.folder, exist_ok=True)
 
-    def getStruct(self, sampling_res, num_hops, patch_res=None, patch_id=None):
+    def getStruct(self, sampling_res, num_hops, patch_res=None, patch_id=None) -> tuple:
 
         if (num_hops is None) or (num_hops <= 0):
             num_hops = 1

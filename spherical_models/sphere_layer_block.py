@@ -1,5 +1,5 @@
 import torch
-import torch_geometric
+from torch_geometric import nn as torch_g_nn
 from spherical_models import SDPAConv, SphereSkipConnection, SpherePixelShuffle, SphereGDN
 from utils import common_function as util_common
 from utils import healpix as hp_utils
@@ -34,13 +34,13 @@ class SLB_Downsample(torch.nn.Module):
             out_channels //= num_conv
 
         if conv_name == "ChebConv":
-            conv = getattr(torch_geometric.nn, conv_name)
+            conv = getattr(torch_g_nn, conv_name)
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, K=hop+1, bias=bias, node_dim=self.node_dim))
         elif conv_name in ['TAGConv', 'SGConv']:  # the graph convolutions in torch_geometric which need number of hop as input
-            conv = getattr(torch_geometric.nn, conv_name)
+            conv = getattr(torch_g_nn, conv_name)
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, K=hop, bias=bias, node_dim=self.node_dim))
         elif conv_name in ['GraphConv']:  # These convolutions don't accept number of hops as input
-            conv = getattr(torch_geometric.nn, conv_name)
+            conv = getattr(torch_g_nn, conv_name)
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, aggr='mean', bias=bias, node_dim=self.node_dim))
             self.list_conv.extend(torch.nn.ModuleList([conv(in_channels=out_channels, out_channels=out_channels, aggr='mean', bias=bias, node_dim=self.node_dim) for _ in range(num_conv - 1)]))  # Maybe later not all of them has aggr as argument
         elif conv_name == "SDPAConv":
@@ -110,10 +110,11 @@ class SLB_Downsample(torch.nn.Module):
         if self.activation is not None:
             x = self.activation(x)
 
-        if self.pool not in [None, "stride"]:
+        if (self.pool is not None) and (not isinstance(self.pool, str)):
             x = torch.squeeze(self.pool(torch.unsqueeze(x, dim=0)), dim=0)
 
         return x
+    
     def get_conv_input_res_offset(self):
         r"""
         Show the offset of the healpix resolution of struct data for the "input of the conv".
@@ -184,13 +185,13 @@ class SLB_Upsample(torch.nn.Module):
             out_channels //= num_conv
 
         if conv_name == "ChebConv":
-            conv = getattr(torch_geometric.nn, conv_name)
+            conv = getattr(torch_g_nn, conv_name)
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, K=hop+1, bias=bias, node_dim=self.node_dim))
         elif conv_name in ['TAGConv', 'SGConv']:  # the graph convolutions in torch_geometric which need number of hop as input
-            conv = getattr(torch_geometric.nn, conv_name)
+            conv = getattr(torch_g_nn, conv_name)
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, K=hop, bias=bias, node_dim=self.node_dim))
         elif conv_name in ['GraphConv']:  # These convolutions don't accept number of hops as input
-            conv = getattr(torch_geometric.nn, conv_name)
+            conv = getattr(torch_g_nn, conv_name)
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, aggr='mean', bias=bias, node_dim=self.node_dim))
             self.list_conv.extend(torch.nn.ModuleList([conv(in_channels=out_channels, out_channels=out_channels, aggr='mean', bias=bias, node_dim=self.node_dim) for _ in range(num_conv - 1)]))  # Maybe later not all of them has aggr as argument
         elif conv_name == "SDPAConv":

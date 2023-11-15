@@ -49,14 +49,12 @@ def k_hop_healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.
     assert weight_type in ['gaussian', 'identity', 'inverse_distance', 'distance'], 'weight_type parameter must be gaussian, identity, inverse_distance, or distance'
     assert num_hops >=1, "num_hops must be greater than or equal to 1"
 
+    if nodes_id is None:
+        nodes_id = range(hp.nside2npix(nside))
     set_requested_nodes_id = set(nodes_id)
     assert len(nodes_id) == len(set_requested_nodes_id), 'There should be no duplicate of the indices'
 
-    if nodes_id is None:
-        nodes_id = range(hp.nside2npix(nside))
-
     usefast = utils_common.checkConsecutive(nodes_id)   # If the user input is not consecutive nodes, we need to use a slower method.
-
 
     assert not use_4, "for the moment we only support 8 neighborhood"
     n_firstHopNeighbors = 4 if use_4 else 8
@@ -263,7 +261,7 @@ def k_hop_healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.
     return hop_neighbors, hop_weights, valid_neighbors
 
 
-def healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.float32, use_4=False, use_geodesic=True, weight_type="gaussian", keep_directional_edge=False):
+def healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.float32, use_4=False, use_geodesic=True, weight_type="gaussian", keep_directional_edge=False) -> tuple:
     """Return an unnormalized weight matrix for a graph using the HEALPIX sampling. It also returns the coords as the second output
     Parameters
     ----------
@@ -291,14 +289,13 @@ def healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.float3
 
     nside = hp.order2nside(resolution)
 
-
     assert weight_type in ['gaussian', 'identity', 'inverse_distance', 'distance'], 'weight_type parameter must be gaussian, identity, inverse_distance, or distance'
+    
+    if nodes_id is None:
+        nodes_id = range(hp.nside2npix(nside))
     set_requested_nodes_id = set(nodes_id)
     assert len(nodes_id) == len(set_requested_nodes_id), 'There should be no duplicates in the indices'
 
-
-    if nodes_id is None:
-        nodes_id = range(hp.nside2npix(nside))
     npix = len(nodes_id)  # Number of pixels.
 
     usefast = utils_common.checkConsecutive(nodes_id)  # If the user input is not consecutive nodes, we need to use a slower method.

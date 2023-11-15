@@ -85,7 +85,7 @@ def sampleEquirectangular(equi_img, colat, lon, flip, interpolation):
     if interpolation=="lanczos":
         values = []
         for c in range(equi_img.shape[2]):
-            tmp = pirt.warp(equi_img[..., c].astype('float64'), (x, y), order="cubic", spline_type="Lanczos")
+            tmp = pirt.warp(equi_img[..., c].astype('float64'), (x, y), order="cubic", spline_type="Lanczos") # type: ignore
             values += [tmp]
 
         values = np.stack(values, axis=-1)

@@ -79,10 +79,9 @@ class HEALPixNCrop(object):
         if self.mode is "random":
             self.patch_ids = random.sample(range(self.n_divisions), self.n) # Return a n length list of unique elements chosen from range(self.n_divisions)
 
-        crops = [None] * self.n
+        crops = [[]] * self.n
         for i in range(self.n):
-            new_crop = sample["features"][self.nPix_per_patch * self.patch_ids[i]: self.nPix_per_patch * (self.patch_ids[i]+1), :]
-            crops[i] = new_crop
+            crops[i] = sample["features"][self.nPix_per_patch * self.patch_ids[i]: self.nPix_per_patch * (self.patch_ids[i]+1), :]
 
         return {"features": np.stack(crops), "patch_id": self.patch_ids}
 

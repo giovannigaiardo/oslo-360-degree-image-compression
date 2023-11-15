@@ -11,7 +11,7 @@ import torch.nn.functional as F
 from compressai._CXX import pmf_to_quantized_cdf as _pmf_to_quantized_cdf
 from compressai.ops import LowerBound
 
-
+# pyright: reportGeneralTypeIssues=warning
 # isort: on; pylint: enable=E0611,E0401
 
 class _SphereEntropyCoder:
@@ -118,7 +118,7 @@ class SphereEntropyModel(nn.Module):
         raise NotImplementedError()
 
     def quantize(self, inputs, mode, means=None):
-        # type: (Tensor, str, Optional[Tensor]) -> Tensor
+        "type: (Tensor, str, Optional[Tensor]) -> Tensor"
         if mode not in ("noise", "dequantize", "symbols"):
             raise ValueError(f'Invalid quantization mode: "{mode}"')
 
@@ -477,7 +477,7 @@ class SphereGaussianConditional(SphereEntropyModel):
             raise ValueError(f'Invalid scale_table "({scale_table})"')
 
         self.tail_mass = float(tail_mass)
-        if scale_bound is None and scale_table:
+        if (scale_bound is None) and scale_table:
             scale_bound = self.scale_table[0]
         if scale_bound <= 0:
             raise ValueError("Invalid parameters")
@@ -490,7 +490,7 @@ class SphereGaussianConditional(SphereEntropyModel):
 
         self.register_buffer(
             "scale_bound",
-            torch.Tensor([float(scale_bound)]) if scale_bound is not None else None,
+            torch.Tensor([float(scale_bound)]) if (scale_bound is not None) else None,
         )
 
 
@@ -500,7 +500,7 @@ class SphereGaussianConditional(SphereEntropyModel):
         return torch.Tensor(tuple(float(s) for s in scale_table))
 
     def _standardized_cumulative(self, inputs):
-        # type: (Tensor) -> Tensor
+        "type: (Tensor) -> Tensor"
         half = float(0.5)
         const = float(-(2 ** -0.5))
         # Using the complementary error function maximizes numerical precision.
@@ -547,7 +547,7 @@ class SphereGaussianConditional(SphereEntropyModel):
         self._cdf_length = pmf_length + 2
 
     def _likelihood(self, inputs, scales, means=None):
-        # type: (Tensor, Tensor, Optional[Tensor]) -> Tensor
+        "type: (Tensor, Tensor, Optional[Tensor]) -> Tensor"
         half = float(0.5)
 
         if means is not None:
@@ -565,7 +565,7 @@ class SphereGaussianConditional(SphereEntropyModel):
         return likelihood
 
     def forward(self, inputs, scales, means=None, training=None):
-        # type: (Tensor, Tensor, Optional[Tensor]) -> Tuple[Tensor, Tensor]
+        "type: (Tensor, Tensor, Optional[Tensor]) -> Tuple[Tensor, Tensor]"
         if training is None:
             training = self.training
         outputs = self.quantize(inputs, "noise" if training else "dequantize", means)

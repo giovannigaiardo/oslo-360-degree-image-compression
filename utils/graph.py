@@ -15,7 +15,7 @@ def k_hop_nodes(node_idx, num_hops, edge_index, relabel_nodes=False, num_nodes=N
     edge_mask = np.empty(len(dst), dtype=bool)
 
     subsets = [np.array([node_idx]).flatten()]
-    nodes_at_kth_hop = [None] * num_hops
+    nodes_at_kth_hop = [[]] * num_hops
 
 
     for h in range(num_hops):

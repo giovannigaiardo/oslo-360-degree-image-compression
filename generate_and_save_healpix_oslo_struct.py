@@ -1,7 +1,9 @@
 import os, sys, inspect
-current_dir = os.path.dirname(os.path.abspath(inspect.getfile(inspect.currentframe())))
-parent_dir = os.path.dirname(current_dir)
-sys.path.insert(0, parent_dir)
+current_frame = inspect.currentframe()
+if current_frame is not None:
+    current_dir = os.path.dirname(os.path.abspath(inspect.getfile(current_frame)))
+    parent_dir = os.path.dirname(current_dir)
+    sys.path.insert(0, parent_dir)
 import argparse
 import healpix_sdpa_struct_loader
 import time

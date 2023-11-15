@@ -1,10 +1,11 @@
 import os, sys, inspect
-current_dir = os.path.dirname(os.path.abspath(inspect.getfile(inspect.currentframe())))
-parent_dir = os.path.dirname(current_dir)
-sys.path.insert(0, parent_dir)
+current_frame = inspect.currentframe()
+if current_frame is not None:
+    current_dir = os.path.dirname(os.path.abspath(inspect.getfile(current_frame)))
+    parent_dir = os.path.dirname(current_dir)
+    sys.path.insert(0, parent_dir)
 import argparse
 import torch
-
 import torch.utils.data
 import torchvision
 import dataset
@@ -190,7 +191,7 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
     mse = common_utils.AverageMeter('MSE', ':.4e')
     aux_loss = common_utils.AverageMeter('Loss AUX', ':.4e')
 
-    if patch_res < 0:
+    if (patch_res is not None) and (patch_res < 0):
         patch_res = None
     sample_res = test_dataloader.dataset.resolution
     n_patches, nPix_per_patch = struct_loader.getPatchesInfo(sampling_res=sample_res, patch_res=patch_res)
@@ -298,14 +299,14 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                     fileAddress_original = os.path.join(visFolder, filename_common + "_original.png")
                     if not os.path.isfile(fileAddress_original):  # if original file does not exist
                         colors_original = input["features"][img_id].detach().cpu().numpy()
-                        hp.visufunc.mollview(bgr2gray(colors_original), fig=1, cmap=plt.cm.gray, nest=True, min=0., max=1., title="Original gray", xsize=1200, cbar=False)
+                        hp.visufunc.mollview(bgr2gray(colors_original), fig=1, cmap=plt.cm.gray, nest=True, min=0., max=1., title="Original gray", xsize=1200, cbar=False) # type: ignore
                         plt.savefig(fileAddress_original, bbox_inches='tight', dpi=300)
                         plt.close()
 
                     colors_reconstructed = reconstructed_output[img_id].detach().cpu().numpy()
                     filename_reconstructed = filename_common + (f"_epoch_{epoch:03d}" if epoch is not None else "") + "_reconstructed"
                     # Save in png mollview projection
-                    hp.visufunc.mollview(bgr2gray(colors_reconstructed), fig=2, cmap=plt.cm.gray, nest=True, min=0., max=1., title="Reconstructed gray", xsize=1200, cbar=False)
+                    hp.visufunc.mollview(bgr2gray(colors_reconstructed), fig=2, cmap=plt.cm.gray, nest=True, min=0., max=1., title="Reconstructed gray", xsize=1200, cbar=False) # type: ignore
                     plt.savefig(os.path.join(visFolder, filename_reconstructed + ".png"), bbox_inches='tight', dpi=300)
                     # Save in numpy array
                     np.save(os.path.join(visFolder, filename_reconstructed + ".npy"), np.rint(colors_reconstructed * 255.).astype(np.uint8))
@@ -517,14 +518,14 @@ def main():
         if not args.no_scheduler:
             if "scheduler_state_dict" in checkpoint:
                 scheduler.load_state_dict((checkpoint["scheduler_state_dict"]))
-                assert scheduler.last_epoch == last_epoch + 1, "scheduler should have same last epoch"
+                assert scheduler.last_epoch == last_epoch + 1, "scheduler should have same last epoch" # type: ignore
             else:
-                scheduler.last_epoch = last_epoch + 1
+                scheduler.last_epoch = last_epoch + 1 # type: ignore
             if "scheduler_aux_state_dict" in checkpoint:
                 scheduler_aux.load_state_dict((checkpoint["scheduler_aux_state_dict"]))
-                assert scheduler_aux.last_epoch == last_epoch + 1, "scheduler should have same last epoch"
+                assert scheduler_aux.last_epoch == last_epoch + 1, "scheduler should have same last epoch" # type: ignore
             else:
-                scheduler_aux.last_epoch = last_epoch + 1
+                scheduler_aux.last_epoch = last_epoch + 1 # type: ignore
         print("last_epoch loaded=", last_epoch)
 
     if args.test_data:  # test phase. Note: this should be after args.checkpoint_file to load the latest model
@@ -579,8 +580,8 @@ def main():
                 scheduler_aux.step(loss_validation["aux_loss"])
         else:
             if not args.no_scheduler:
-                scheduler.step()
-                scheduler_aux.step()
+                scheduler.step() # type: ignore
+                scheduler_aux.step() # type: ignore
 
 
         if epoch % args.checkpoint_interval == 0:
