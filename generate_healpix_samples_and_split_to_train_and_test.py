@@ -16,8 +16,6 @@ ImageFile.LOAD_TRUNCATED_IMAGES = True  # To solve the problem on the GRID
 
 
 
-
-
 parser = argparse.ArgumentParser()
 parser.add_argument("--image-dir", "-i", type=str, default="./", help="Directory where the images are.")
 parser.add_argument("--image-ext", "-e", type=str, default="jpg", choices=["jpg", "jpeg", "png", "tiff"], help="Extension of images.")
@@ -76,7 +74,6 @@ def main(argv):
 
     print(list_np_filename)
     if not args.no_set_separation:
-
         # the files in list_np_filename is already shuffled in random.shuffle(list_files)
         n_train = round(ratio_train * len(list_np_filename))
         n_validation = round(ratio_validation * len(list_np_filename))

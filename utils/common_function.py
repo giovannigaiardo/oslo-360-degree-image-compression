@@ -79,7 +79,7 @@ def sampleEquirectangular(equi_img, colat, lon, flip, interpolation):
 
     y = (colat.ravel()/np.pi) * equi_img.shape[0]
     lon[lon < 0.] += 2 * np.pi
-    lon[lon > 2 * np.pi] -= 2 * np.pi 
+    lon[lon > 2 * np.pi] -= 2 * np.pi
     x = (lon.ravel() / (2 * np.pi)) * equi_img.shape[1]
 
     if interpolation=="lanczos":
@@ -91,7 +91,7 @@ def sampleEquirectangular(equi_img, colat, lon, flip, interpolation):
         values = np.stack(values, axis=-1)
         np.clip(values, 0, 255, out=values)
 
-    elif interpolation=="bilinear":
+    else: # interpolation=="bilinear":
         np.clip(y - 0.5, 0., equi_img.shape[0] - 1., out=y)
         x = x - 0.5
         x[x<0] += equi_img.shape[1]
@@ -113,7 +113,7 @@ def sampleEquirectangular(equi_img, colat, lon, flip, interpolation):
 
         frac_x = np.expand_dims(frac_x, axis=1)
         frac_y = np.expand_dims(frac_y, axis=1)
-
+        # interpolation
         values = (1. - frac_x) * (1. - frac_y) * equi_img[i0, j0, :] + \
                  frac_x * (1. - frac_y) * equi_img[i1, j0, :] + \
                  (1. - frac_x) * frac_y * equi_img[i0, j1, :] + \
