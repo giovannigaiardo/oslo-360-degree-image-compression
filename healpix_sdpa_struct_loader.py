@@ -17,7 +17,7 @@ class HealpixSdpaStructLoader:
         if self.folder:
             os.makedirs(self.folder, exist_ok=True)
 
-    def getStruct(self, sampling_res, num_hops, patch_res=None, patch_id=None) -> tuple:
+    def getStruct(self, sampling_res, num_hops, patch_res=None, patch_id=-1) -> tuple:
 
         if (num_hops is None) or (num_hops <= 0):
             num_hops = 1
@@ -161,7 +161,7 @@ class HealpixSdpaStructLoader:
         assert patch_res <= sampling_res, "patch_res can not be greater than sampling_res"
         nside = hp.order2nside(sampling_res)  # == 2 ** sampling_resolution
 
-        if patch_res is None or patch_res < 0:   # Negative value means that the whole sphere is desired
+        if (patch_res is None) or (patch_res < 0):   # Negative value means that the whole sphere is desired
             return 1, hp.nside2npix(nside)
 
         patch_width = hp.order2nside(patch_res)
@@ -171,7 +171,7 @@ class HealpixSdpaStructLoader:
         return n_patches, nPix_per_patch
 
 
-    def getLayerStructUpsampling(self, scaling_factor_upsampling, hop_upsampling, resolution, patch_resolution=None, patch_id=None, inputHopFromDownsampling=None):
+    def getLayerStructUpsampling(self, scaling_factor_upsampling, hop_upsampling, resolution, patch_resolution=None, patch_id=-1, inputHopFromDownsampling=None):
         # print("starting unsampling graph construction", flush=True)
         assert len(scaling_factor_upsampling)==len(hop_upsampling), "list size for scaling factor and hop numbers must be equal"
         nconv_layers = len(scaling_factor_upsampling)
@@ -180,7 +180,7 @@ class HealpixSdpaStructLoader:
         list_patch_res_conv[0] = patch_resolution
 
         patching = False
-        if all(v is not None for v in [patch_resolution, patch_id]) and (patch_resolution > 0):
+        if (patch_resolution is not None) and (patch_id != -1) and (patch_resolution > 0):
             patching = True
 
         for l in range(1, nconv_layers):
@@ -283,7 +283,7 @@ class HealpixSdpaStructLoader:
                 "output_sampling_res": highest_sampling_res, "output_patch_res": highest_patch_res}
 
 
-    def getLayerStructs(self, scaling_factor_downsampling, hop_downsampling, scaling_factor_upsampling, hop_upsampling, upsampled_resolution, patch_upsampled_resolution=None, patch_id=None):
+    def getLayerStructs(self, scaling_factor_downsampling, hop_downsampling, scaling_factor_upsampling, hop_upsampling, upsampled_resolution, patch_upsampled_resolution=None, patch_id=-1):
 
         assert len(scaling_factor_downsampling) == len(hop_downsampling), "number of layers between scale factor and hops must be equal"
         nlayers_downsampling = len(scaling_factor_downsampling)
@@ -292,7 +292,7 @@ class HealpixSdpaStructLoader:
 
 
         patching = False
-        if all(v is not None for v in [patch_upsampled_resolution, patch_id]) and (patch_upsampled_resolution > 0):
+        if (patch_upsampled_resolution is not None) and (patch_id != -1) and (patch_upsampled_resolution > 0):
             patching = True
 
         list_downsampling_res_conv, list_downsampling_patch_res_conv = [[None] * nlayers_downsampling for i in range(2)]

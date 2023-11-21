@@ -118,7 +118,7 @@ class HealpixGraphLoader:
         n_patches = hp.nside2npix(nside_patch)
         return n_patches, nPix_per_patch
 
-    def getLayerGraphUpsampling(self, scaling_factor_upsampling, hop_upsampling, resolution, patch_resolution=None, patch_id=None, inputHopFromDownsampling=None):
+    def getLayerGraphUpsampling(self, scaling_factor_upsampling, hop_upsampling, resolution, patch_resolution=None, patch_id=-1, inputHopFromDownsampling=None):
         # print("starting unsampling graph construction", flush=True)
         assert len(scaling_factor_upsampling) == len(hop_upsampling), "list size for scaling factor and hop numbers must be equal"
         nconv_layers = len(scaling_factor_upsampling)
@@ -127,7 +127,7 @@ class HealpixGraphLoader:
         list_patch_res_conv[0] = patch_resolution
 
         patching = False
-        if (patch_id is not None) and (patch_resolution is not None) and (patch_resolution > 0):
+        if (patch_id != -1) and (patch_resolution is not None) and (patch_resolution > 0):
             patching = True
 
         for l in range(1, nconv_layers):
@@ -231,7 +231,7 @@ class HealpixGraphLoader:
 
 
         patching = False
-        if (patch_id is not None) and (patch_upsampled_resolution is not None) and (patch_upsampled_resolution > 0):
+        if (patch_id != -1) and (patch_upsampled_resolution is not None) and (patch_upsampled_resolution > 0):
             patching = True
 
         list_downsampling_res_conv, list_downsampling_patch_res_conv = [[None] * nlayers_downsampling for i in range(2)]
