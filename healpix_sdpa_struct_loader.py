@@ -3,6 +3,7 @@ import torch
 import numpy as np
 import healpy as hp
 from utils import healpix as hp_utils
+# pyright: reportGeneralTypeIssues=warning
 
 class HealpixSdpaStructLoader:
     def __init__(self, weight_type, use_geodesic, use_4connectivity, normalization_method, cutGraphForPatchOutside, load_save_folder=None):
@@ -18,7 +19,6 @@ class HealpixSdpaStructLoader:
             os.makedirs(self.folder, exist_ok=True)
 
     def getStruct(self, sampling_res, num_hops, patch_res=None, patch_id=-1) -> tuple:
-
         if (num_hops is None) or (num_hops <= 0):
             num_hops = 1
 
