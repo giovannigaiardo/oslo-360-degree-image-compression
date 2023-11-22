@@ -369,7 +369,7 @@ def healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.float3
         edge_weight = weights
         return (edge_index, edge_weight), coords
 
-log2_dict= {2**1:1, 2**2:2, 2**3:3, 2**4:4, 2**5:5, 2**6:6, 2**7:7}
+log2_dict = {2**1:1, 2**2:2, 2**3:3, 2**4:4, 2**5:5, 2**6:6, 2**7:7}
 
 def healpix_getChildrenPixels(resolution, upsampling_width=2, nodes_id=None, nest=True):
 
@@ -401,7 +401,7 @@ def healpix_getChildrenPixels(resolution, upsampling_width=2, nodes_id=None, nes
 
 
 
-def healpix_getParentPixel(resolution, downsampling_width=2, nodes_id= None, nest=True):
+def healpix_getParentPixel(resolution, downsampling_width=2, nodes_id=None, nest=True):
 
     nside = hp.order2nside(resolution)
 

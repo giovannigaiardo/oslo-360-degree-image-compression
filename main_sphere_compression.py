@@ -51,9 +51,9 @@ def generateRandomPatches(patch_level_res, n):
         n_northcap_samples += val
         n_southcap_samples += 1 - val
 
-    list_equitorial= random.sample(list(hp_utils.get_regionPixelIds(patch_level_res, "equatorial_region", nest=True)), n_equitorial_samples)
-    list_north_cap = random.sample(list(hp_utils.get_regionPixelIds(patch_level_res, "north_polar_cap", nest=True)), n_northcap_samples)
-    list_south_cap = random.sample(list(hp_utils.get_regionPixelIds(patch_level_res, "south_polar_cap", nest=True)), n_southcap_samples)
+    list_equitorial = random.sample(list(hp_utils.get_regionPixelIds(patch_level_res, "equatorial_region", nest=True)), n_equitorial_samples)
+    list_north_cap  = random.sample(list(hp_utils.get_regionPixelIds(patch_level_res, "north_polar_cap", nest=True)), n_northcap_samples)
+    list_south_cap  = random.sample(list(hp_utils.get_regionPixelIds(patch_level_res, "south_polar_cap", nest=True)), n_southcap_samples)
 
     list_patch_ids = []
     list_patch_ids.extend(list_equitorial)
@@ -393,7 +393,7 @@ parser.add_argument("--patch-res-valtest", "-prvt", type=int, default=8, help="R
 parser.add_argument("--n-patch-per-sample", "-np", type=int, default=1, help="Number of patches taken from each sample each time.")
 
 # Architecture config
-parser.add_argument('--model', '-m', default='SphereScaleHyperprior', type=str, help='Model name to choose')
+parser.add_argument('--model', '-m', default='SphereScaleHyperprior', type=str, choices=['SphereFactorizedPrior','SphereScaleHyperprior'], help='Model name to choose')
 parser.add_argument('--quality', '-q', default=4, type=int, choices=range(1, 9), help='Quality levels (1: lowest, highest: 8)')
 parser.add_argument('--lambda', dest='lmbda', type=float, default=1e-2, help='Bit-rate distortion parameter (default: %(default)s)')
 parser.add_argument('--learning-rate', '-lr', type=float, default=1e-4, help='Learning rate (default: %(default)s)')
@@ -403,7 +403,7 @@ parser.add_argument('--clip_max_norm', type=float, default=1., help='gradient cl
 # Network config
 parser.add_argument('--max-epochs', '-e', type=int, default=1000, help='max epochs')
 parser.add_argument('--no-scheduler', '-ns', action='store_true', help='Disable scheduler')
-parser.add_argument('--scheduler-milestones', nargs='+', type=int, default = [30, 130], help=" List of epoch indices for scheduler to adjust learning rate.")
+parser.add_argument('--scheduler-milestones', nargs='+', type=int, default=[30, 130], help=" List of epoch indices for scheduler to adjust learning rate.")
 parser.add_argument('--scheduler-gamma', type=float, default=np.sqrt(0.1), help='Multiplicative factor of learning rate decay')
 parser.add_argument('--scheduler-patience', type=int, default=10, help='Patience in terms of number of epochs for scheduler ReduceLROnPlateau')
 parser.add_argument('--gpu', '-g', action='store_true', help='enables cuda')
@@ -489,7 +489,7 @@ def main():
 
     if not args.no_scheduler:
         if args.validation_data:  # validation data
-            scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=args.scheduler_gamma, patience=args.scheduler_patience, verbose= True, threshold=0.0001)
+            scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=args.scheduler_gamma, patience=args.scheduler_patience, verbose=True, threshold=0.0001)
             scheduler_aux = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer_aux, factor=args.scheduler_gamma, patience=args.scheduler_patience, verbose=True, threshold=0.0001)
         else:
             scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, milestones=args.scheduler_milestones, gamma=args.scheduler_gamma)
@@ -560,7 +560,7 @@ def main():
         os.makedirs(plotGradFolder, exist_ok=True)
     best_loss = 1e10
     for epoch in range(last_epoch + 1, args.max_epochs):
-        loss_train= train_epoch(train_dataloader, struct_loader, net, criterion, optimizer, optimizer_aux, args.patch_res_train, args.n_patch_per_sample, args.print_freq, epoch, args.clip_max_norm, plotGradFolder)
+        loss_train = train_epoch(train_dataloader, struct_loader, net, criterion, optimizer, optimizer_aux, args.patch_res_train, args.n_patch_per_sample, args.print_freq, epoch, args.clip_max_norm, plotGradFolder)
 
         if epoch == 0:
             print(f"saving config.txt file in {args.out_dir}", flush=True)

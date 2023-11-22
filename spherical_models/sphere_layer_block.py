@@ -349,7 +349,7 @@ if __name__ == '__main__':
                                                            load_save_folder=folder)
 
         n_hop_graph = 0 if cutGraphForPatchOutside else K
-        struct_data= loader.getGraph(sampling_res=resolution, patch_res=patch_resolution, num_hops=n_hop_graph, patch_id=patch_id)
+        struct_data = loader.getGraph(sampling_res=resolution, patch_res=patch_resolution, num_hops=n_hop_graph, patch_id=patch_id)
         # struct_graph = graph_loader.getGraph(sampling_res=resolution)
         index_downsample = struct_data[0]
         weight_downsample = struct_data[1]

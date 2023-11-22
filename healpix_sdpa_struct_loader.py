@@ -97,7 +97,7 @@ class HealpixSdpaStructLoader:
             tmp_valid = valid_neighbors.narrow(dim=0, start=nPix_per_patch * patch_id, length=nPix_per_patch).clone().detach()
             nodes, inv = index.narrow(dim=0, start=nPix_per_patch * patch_id, length=nPix_per_patch)[tmp_valid].unique(return_inverse=True)
             mapping = (nodes.unsqueeze(1) == interested_nodes).nonzero()[:, 0]
-            index  = index.index_select(dim=0, index= nodes)
+            index  = index.index_select(dim=0, index=nodes)
             weight = weight.index_select(dim=0, index=nodes)
             valid_neighbors = torch.zeros(len(nodes), valid_neighbors.size(1), dtype=torch.bool)
             valid_neighbors[mapping, :] = tmp_valid
@@ -353,7 +353,7 @@ class HealpixSdpaStructLoader:
                 if list_downsampling_res_conv[l] != list_downsampling_res_conv[l + 1]:
                     l_first = next((i for i in reversed(range(l + 1)) if list_downsampling_res_conv[l] != list_downsampling_res_conv[i]), -1) + 1
                     aggregated_K = np.sum(hop_downsampling[l_first:l + 1])  # casacde of conv layers at the same resolution has an effective hop equal to sum of each hop
-                    index, weight, _, _, _ = self.getStruct(sampling_res=list_downsampling_res_conv[l], num_hops= aggregated_K, patch_res=list_downsampling_patch_res_conv[l], patch_id=patch_id)
+                    index, weight, _, _, _ = self.getStruct(sampling_res=list_downsampling_res_conv[l], num_hops=aggregated_K, patch_res=list_downsampling_patch_res_conv[l], patch_id=patch_id)
                     list_index_downsampling[l_first], list_weight_downsampling[l_first] = index, weight
 
 
