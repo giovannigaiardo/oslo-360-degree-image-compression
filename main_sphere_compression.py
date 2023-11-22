@@ -407,6 +407,7 @@ parser.add_argument('--scheduler-milestones', nargs='+', type=int, default=[30, 
 parser.add_argument('--scheduler-gamma', type=float, default=np.sqrt(0.1), help='Multiplicative factor of learning rate decay')
 parser.add_argument('--scheduler-patience', type=int, default=10, help='Patience in terms of number of epochs for scheduler ReduceLROnPlateau')
 parser.add_argument('--gpu', '-g', action='store_true', help='enables cuda')
+parser.add_argument('--gpu_id', '-gid', type=int, default=-1, help='select cuda device by index. Default is -1 (cuda).')
 parser.add_argument('--conv', '-c',  type=str, default='SDPAConv', help="Graph convolution method")
 parser.add_argument('--skip-connection-aggregation', '-sc',  type=str, default='sum', help="Mode for jumping knowledge")
 parser.add_argument('--pool-func', '-pf', type=str, default="stride", help="Pooling function.")
@@ -433,8 +434,12 @@ def main():
     else:
         seedValue = random.randrange(2**32)   # create a seed
     common_pytorch.set_seed(seedValue)
-
-    device = torch.device('cuda' if torch.cuda.is_available() and args.gpu else 'cpu')
+    device_str = 'cpu'
+    if args.gpu and torch.cuda.is_available():
+        device_str = 'cuda'
+        if args.gpu_id >= 0:
+            device_str = f'cuda:{args.gpu_id}'
+    device = torch.device(device_str)
     print("Data will be processed on", device)
 
 

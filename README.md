@@ -72,6 +72,7 @@ python ./main_sphere_compression.py --gpu -m SphereScaleHyperprior -nd ../oslo_d
 **Arguments description**:
 
 * `[-g|--gpu]`: Run on with GPU (cuda). If GPU is not available remove this argument.
+* `[-gid|--gpu_id]`: Choose GPU device by its index. --gpu has to be set. Default is -1 (cuda).
 * `[-m|--model]`: Architecture to use which must be either **SphereFactorizedPrior** or **SphereFactorizedPrior**.
 * `[-i|--train-data]`: Path of the text file containing location of train images in HEALPix format (Created in [step 1](#step-1)).
 * `[-nd|--neighbor-struct-dir]`: Path to the neighboring structure (Created in [step 2](#step-2)).
