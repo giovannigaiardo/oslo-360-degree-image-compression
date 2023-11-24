@@ -57,7 +57,7 @@ class SLB_Downsample(torch.nn.Module):
         assert len(self.list_conv) == num_conv, "list conv must be equal to num_conv"
         # Setting aggregation of convolution results
         self.out_channels = out_channels
-        if num_conv > 1 and skip_conn_aggr not in ["non", "none"]:
+        if (num_conv > 1) and (skip_conn_aggr not in ["non", "none"]):
             self.skipconn = SphereSkipConnection(skip_conn_aggr)
             if skip_conn_aggr == "cat":
                 self.out_channels *= num_conv
@@ -77,8 +77,8 @@ class SLB_Downsample(torch.nn.Module):
         # 3- Setting Downsampling
         self.pool_size_sqrt = pool_size_sqrt
         self.pool_size = pool_size_sqrt*pool_size_sqrt
-        assert (self.pool_size==1 and pool_func is None) or (self.pool_size > 1 and pool_func is not None), "pool_func and pool_size must match."
-        if pool_func is None or self.pool_size==1:
+        assert ((self.pool_size==1) and (pool_func is None)) or ((self.pool_size > 1) and (pool_func is not None)), "pool_func and pool_size must match."
+        if (pool_func is None) or (self.pool_size==1):
             self.register_parameter('pool', None)
         elif pool_func == 'max_pool':
             self.pool = getattr(torch.nn, "MaxPool3d")(kernel_size=(1, self.pool_size, 1))
@@ -167,8 +167,8 @@ class SLB_Upsample(torch.nn.Module):
         # 1- Setting up upsampling
         self.unpool_size_sqrt = unpool_size_sqrt
         self.unpool_size = unpool_size_sqrt * unpool_size_sqrt
-        assert (self.unpool_size == 1 and unpool_func is None) or (self.unpool_size > 1 and unpool_func is not None), "unpool_func and unpool_size must match."
-        if unpool_func is None or self.unpool_size == 1:
+        assert ((self.unpool_size == 1) and (unpool_func is None)) or ((self.unpool_size > 1) and (unpool_func is not None)), "unpool_func and unpool_size must match."
+        if (unpool_func is None) or (self.unpool_size == 1):
             self.register_parameter('unpool', None)
         elif unpool_func in ['nearest', 'linear', 'bilinear', 'bicubic', 'trilinear']:
             self.unpool = getattr(torch.nn, "Upsample")(scale_factor=(self.unpool_size, 1), mode=unpool_func)
@@ -208,7 +208,7 @@ class SLB_Upsample(torch.nn.Module):
         assert len(self.list_conv) == num_conv, "list conv must be equal to num_conv"
         # Setting aggregation of convolution results
         self.out_channels = out_channels
-        if num_conv > 1 and skip_conn_aggr not in ["non", "none"]:
+        if (num_conv > 1) and (skip_conn_aggr not in ["non", "none"]):
             self.skipconn = SphereSkipConnection(skip_conn_aggr)
             if skip_conn_aggr == "cat":
                 self.out_channels *= num_conv
@@ -236,7 +236,7 @@ class SLB_Upsample(torch.nn.Module):
         # Note for unpooling:
         # if unpooling is Upsample the order is: Upsample then Convolution
         # if unpooling is SpherePixelShuffle the order is: Convolution then SpherePixelShuffle
-        if self.unpool is not None and self.unpool.__class__.__name__ == "Upsample":
+        if (self.unpool is not None) and (self.unpool.__class__.__name__ == "Upsample"):
             x = torch.squeeze(self.unpool(torch.unsqueeze(x, dim=0)), dim=0)
 
         index = index.to(device)
@@ -251,7 +251,7 @@ class SLB_Upsample(torch.nn.Module):
             xs += [x]
         x = self.skipconn(xs) if self.skipconn is not None else xs[-1]
 
-        if self.unpool is not None and self.unpool.__class__.__name__ == "SpherePixelShuffle":
+        if (self.unpool is not None) and (self.unpool.__class__.__name__ == "SpherePixelShuffle"):
             x = self.unpool(x)
 
         if self.activation is not None:

@@ -9,7 +9,7 @@ import cv2
 
 
 def healpixTo12subImages(x, isNest):
-    assert x.ndim == 1 or x.ndim==2, "The input should of one or 2 dimension"
+    assert (x.ndim == 1) or (x.ndim==2), "The input should of one or 2 dimension"
     x = x.reshape((x.shape[0], -1))
     npix = x.shape[0]
     nside = hp.npix2nside(npix)
@@ -485,7 +485,7 @@ def xy2vec(x, y=None, flip=-1.):
         return vec
 
 def mollw(map, xsize, bilinear_interpolation=True, isNest=True):
-    assert map.ndim == 1 or map.ndim == 2, "The input should of one or 2 dimension"
+    assert (map.ndim == 1) or (map.ndim == 2), "The input should of one or 2 dimension"
     map = map.reshape((map.shape[0], -1))
     npix = map.shape[0]
     nside = hp.npix2nside(npix)
@@ -529,7 +529,7 @@ def mollw(map, xsize, bilinear_interpolation=True, isNest=True):
     #     matype = np.ma.core.MaskedArray
     # else:
     #     matype = np.ma.array
-    # if type(x) is matype and x.mask is not np.ma.nomask:
+    # if (type(x) is matype) and (x.mask is not np.ma.nomask):
     #     w = x.mask == False
     # else:
     #     w = slice(None)
@@ -635,7 +635,7 @@ def get_ring_info_small(resolution, ring, nest):
     npface = nside * nside
     ncap = (npface - nside) << 1 if nside > 1 else 4
 
-    assert ring >=1 and ring <=get_n_ring(resolution), "ring range must be between [1:number of rings]"
+    assert (ring >= 1) and (ring <= get_n_ring(resolution)), "ring range must be between [1:number of rings]"
     if ring < nside:
         shifted = True
         ringpix = 4 * ring

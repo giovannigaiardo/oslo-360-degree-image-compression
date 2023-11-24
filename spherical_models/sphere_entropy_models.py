@@ -322,7 +322,7 @@ class SphereEntropyBottleneck(SphereEntropyModel):
     def update(self, force=False):
         # Check if we need to update the bottleneck parameters, the offsets are
         # only computed and stored when the conditonal model is update()'d.
-        if self._offset.numel() > 0 and not force:  # pylint: disable=E0203
+        if (self._offset.numel() > 0) and (not force):  # pylint: disable=E0203
             return False
 
         medians = self.quantiles[:, 0, 1]
@@ -514,7 +514,7 @@ class SphereGaussianConditional(SphereEntropyModel):
         # Check if we need to update the gaussian conditional parameters, the
         # offsets are only computed and stored when the conditonal model is
         # updated.
-        if self._offset.numel() > 0 and not force:
+        if (self._offset.numel() > 0) and (not force):
             return False
         device = self.scale_table.device
         self.scale_table = self._prepare_scale_table(scale_table).to(device)

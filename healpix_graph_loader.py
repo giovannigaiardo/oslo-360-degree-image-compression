@@ -61,7 +61,7 @@ class HealpixGraphLoader:
             raise ValueError("num_hops must be given when we are splitting the graph to patches")
 
         n_patches, nPix_per_patch = self.getPatchesInfo(sampling_res, patch_res)
-        assert patch_id >=0 and patch_id < n_patches, f"patch_id={patch_id} is not in valid range [0, {n_patches})"
+        assert (patch_id >=0) and (patch_id < n_patches), f"patch_id={patch_id} is not in valid range [0, {n_patches})"
 
         # https://github.com/rusty1s/pytorch_geometric/issues/1205
         # https://github.com/rusty1s/pytorch_geometric/issues/973
@@ -106,7 +106,7 @@ class HealpixGraphLoader:
     def getPatchesInfo(self, sampling_res, patch_res):
         nside = hp.order2nside(sampling_res)  # == 2 ** sampling_resolution
 
-        if patch_res is None or patch_res < 0:   # Negative value means that the whole sphere is desired
+        if (patch_res is None) or (patch_res < 0):   # Negative value means that the whole sphere is desired
             return 1, hp.nside2npix(nside)
 
         patch_width = hp.order2nside(patch_res)

@@ -76,7 +76,7 @@ class HealpixSdpaStructLoader:
         self.normalization_method = tmp_norm # return back to the original normalization
 
         n_patches, nPix_per_patch = self.getPatchesInfo(sampling_res, patch_res)
-        assert patch_id >=0 and patch_id < n_patches, f"patch_id={patch_id} is not in valid range [0, {n_patches})"
+        assert (patch_id >=0) and (patch_id < n_patches), f"patch_id={patch_id} is not in valid range [0, {n_patches})"
 
         # https://github.com/rusty1s/pytorch_geometric/issues/1205
         # https://github.com/rusty1s/pytorch_geometric/issues/973
