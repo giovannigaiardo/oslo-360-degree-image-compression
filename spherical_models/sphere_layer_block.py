@@ -4,6 +4,7 @@ from spherical_models import SDPAConv, SphereSkipConnection, SpherePixelShuffle,
 from utils import common_function as util_common
 from utils import healpix as hp_utils
 
+
 class SLB_Downsample(torch.nn.Module):
     r"""Spherical Layer Block for Downsampling consists of:
      one or several convolutions (with desired aggregation of conv outputs) +
@@ -295,12 +296,10 @@ class SLB_Upsample(torch.nn.Module):
 
 
 
-
 if __name__ == '__main__':
     import healpy as hp
     import healpix_graph_loader
     import healpix_sdpa_struct_loader
-
 
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 

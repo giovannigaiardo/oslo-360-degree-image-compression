@@ -5,7 +5,7 @@ from spherical_models import SphereGaussianConditional
 from compressai.models.utils import update_registered_buffers
 from spherical_models import SLB_Downsample, SLB_Upsample
 import numpy as np
-
+# pyright: reportGeneralTypeIssues=warning
 # From Balle's tensorflow compression examples
 SCALES_MIN = 0.11
 SCALES_MAX = 256
@@ -187,7 +187,6 @@ class SphereScaleHyperprior(SphereCompressionModel):
         return updated
 
     def compress(self, x, dict_index, dict_weight, res, patch_res=None, dict_valid_index=None):
-
         data_res = res if patch_res is None else (res, patch_res)
         ########### apply g_a ###########
         y = x

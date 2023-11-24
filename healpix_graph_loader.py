@@ -8,7 +8,6 @@ from utils import healpix as hp_utils
 
 class HealpixGraphLoader:
     def __init__(self, weight_type, use_geodesic, use_4connectivity, load_save_folder=None):
-
         self.weight_type = weight_type
         self.use_geodesic = use_geodesic
         self.use_4connectivity = use_4connectivity
@@ -18,7 +17,6 @@ class HealpixGraphLoader:
             os.makedirs(self.folder, exist_ok=True)
 
     def getGraph(self, sampling_res, patch_res=None, num_hops=None, patch_id=-1) -> tuple:
-
         if self.folder:
             filename = f"{self.weight_type}_{self.use_geodesic}_{self.use_4connectivity}_{sampling_res}"
             if patch_res:
@@ -83,7 +81,6 @@ class HealpixGraphLoader:
         return sub_edge_index, sub_edge_weight, subset, mapping
 
     def getMapHopToHop(self, sampling_res, patch_res, exterior_hop_number, patch_id, interior_hop_number):
-
         assert exterior_hop_number >= interior_hop_number, "num_hops_larger must be greater than num_hops_smaller"
         if self.folder:
             # Note self.weight_type, self.use_geodesic does not change anything in the mapping. So we can use
@@ -223,7 +220,6 @@ class HealpixGraphLoader:
 
 
     def getLayerGraphs(self, scaling_factor_downsampling, hop_downsampling, scaling_factor_upsampling, hop_upsampling, upsampled_resolution, patch_upsampled_resolution=None, patch_id=-1):
-
         assert len(scaling_factor_downsampling) == len(hop_downsampling), "number of layers between scale factor and hops must be equal"
         nlayers_downsampling = len(scaling_factor_downsampling)
 

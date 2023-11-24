@@ -8,7 +8,6 @@ import random
 
 class HealpixDataset(Dataset):
     def __init__(self, file_address, transform=None):
-
         with open(file_address, 'r') as f:
             # lines = f.readlines()
             lines = f.read().splitlines()
@@ -91,7 +90,6 @@ class ToTensor(object):
         self.toRange_minusOne_to_plusOne = to_range_minusOne_to_plusOne
 
     def __call__(self, sample):
-
         sample["features"] = torch.FloatTensor(sample["features"]).div(255.)
         if self.toRange_minusOne_to_plusOne:
             sample["features"] = sample["features"] * 2.0 - 1.0

@@ -7,21 +7,19 @@ from PIL import Image
 import re
 import pirt
 
+
 def is_power2(num):
     """states if a number is a power of two"""
     return np.logical_and(num != 0, (num & (num - 1)) == 0)
 
-
 def vectorize_with_zigzag_order(a):
     return np.concatenate([np.diagonal(a[::-1, :], k)[::(2 * (k % 2) - 1)] for k in range(1 - a.shape[0], a.shape[0])])
-
 
 def scale_range(input, output_min, output_max):
     input += -(np.min(input))
     input /= np.max(input) / (output_max - output_min)
     input += output_min
     return input
-
 
 def extract_filename(path):
     head, tail = ntpath.split(path)
@@ -32,11 +30,9 @@ def extract_fileExtension(path):
     filename, file_extension = os.path.splitext(path)
     return file_extension
 
-
 def checkConsecutive(l):
-    # Check if list contains consecutive numbers
+    """Check if list contains consecutive numbers"""
     return sorted(l) == list(range(min(l), max(l)+1))
-
 
 def get_indexesDuplicateItems(seq):
     tally = defaultdict(list)
@@ -44,9 +40,8 @@ def get_indexesDuplicateItems(seq):
         tally[item].append(i)
     return dict([(key, locs) for key, locs in tally.items()])
 
-
 def imread(path, dsize=None):
-    # Reads (and, optionally, resizes) an image.
+    'Reads (and, optionally, resizes) an image.'
     I = Image.open(path)
 
     if dsize is not None:
@@ -54,10 +49,9 @@ def imread(path, dsize=None):
 
     return np.array(I)
 
-
-def sumOfAP(a, d, n): # sum of Arithmetic Progression (forced to return an integer by // in //2)
-        return (n * (2 * a + (n - 1) * d)) // 2
-
+def sumOfAP(a, d, n):
+    """sum of Arithmetic Progression (forced to return an integer by // in //2)"""
+    return (n * (2 * a + (n - 1) * d)) // 2
 
 def remap(value, maxInput, minInput, maxOutput, minOutput):
     value = np.clip(value, minInput, maxInput)
@@ -167,9 +161,8 @@ class ProgressMeter(object):
 
 
 def read_RDfile(file_addr, deleteAverageField):
-
     def replace_brackets_and_avg(line):
-        # replace any kind of content between brackets "(\[(.*?)\])" and if there is zero or one word "Avg" before brackets with an empty space
+        """replace any kind of content between brackets "([(.*?)])" and if there is zero or one word "Avg" before brackets with an empty space"""
         return re.sub(r'(Avg)?\[(.*?)\]', " ", line)
 
     assert os.path.isfile(file_addr), "File does not exist"
@@ -220,7 +213,6 @@ def read_RDfile(file_addr, deleteAverageField):
 
     # print(dict_rd)
     return dict_rd
-
 
 def bits2Bytes(bits, to, bsize=1024):
     """convert bytes to megabytes, etc.

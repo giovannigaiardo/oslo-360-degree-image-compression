@@ -5,6 +5,7 @@ from spherical_models import SphereGaussianConditional
 from compressai.models.utils import update_registered_buffers
 from spherical_models import SLB_Downsample, SLB_Upsample
 import numpy as np
+# pyright: reportGeneralTypeIssues=warning
 
 class SphereFactorizedPrior(SphereCompressionModel):
     r"""Scale Hyperprior model for spherical data.
@@ -106,7 +107,6 @@ class SphereFactorizedPrior(SphereCompressionModel):
         }
 
     def compress(self, x, dict_index, dict_weight, res, patch_res=None, dict_valid_index=None):
-
         data_res = res if patch_res is None else (res, patch_res)
         ########### apply g_a ###########
         y = x

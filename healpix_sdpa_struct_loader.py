@@ -7,7 +7,6 @@ from utils import healpix as hp_utils
 
 class HealpixSdpaStructLoader:
     def __init__(self, weight_type, use_geodesic, use_4connectivity, normalization_method, cutGraphForPatchOutside, load_save_folder=None):
-
         self.weight_type = weight_type
         self.use_geodesic = use_geodesic
         self.use_4connectivity = use_4connectivity
@@ -284,7 +283,6 @@ class HealpixSdpaStructLoader:
 
 
     def getLayerStructs(self, scaling_factor_downsampling, hop_downsampling, scaling_factor_upsampling, hop_upsampling, upsampled_resolution, patch_upsampled_resolution=None, patch_id=-1):
-
         assert len(scaling_factor_downsampling) == len(hop_downsampling), "number of layers between scale factor and hops must be equal"
         nlayers_downsampling = len(scaling_factor_downsampling)
 

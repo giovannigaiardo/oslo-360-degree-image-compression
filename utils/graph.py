@@ -1,7 +1,6 @@
 import numpy as np
 
 def k_hop_nodes(node_idx, num_hops, edge_index, relabel_nodes=False, num_nodes=None, flow='source_to_target'):
-
     if num_nodes is None:
         num_nodes = edge_index.max() + 1
 
@@ -221,7 +220,6 @@ def norm_GCNConv(edge_index, num_nodes=None, edge_weight=None, improved=False, d
 
 
 def norm_ChebConv(edge_index, num_nodes=None, edge_weight=None, normalization='sym', lambda_max=None, dtype=None):
-
     if edge_weight is None:
         edge_weight = np.ones((edge_index.shape(1),), dtype=dtype)
 

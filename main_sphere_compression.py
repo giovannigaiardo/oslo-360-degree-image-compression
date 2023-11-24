@@ -29,6 +29,7 @@ import matplotlib.pyplot as plt
 
 import warnings
 
+
 def bgr2gray(rgb):
     return np.dot(rgb[...,:3], [0.5870, 0.1140, 0.2989])
 
@@ -61,6 +62,7 @@ def generateRandomPatches(patch_level_res, n):
     list_patch_ids.extend(list_south_cap)
     return list_patch_ids
 
+
 class RateDistortionLoss(torch.nn.Module):
     """Custom rate distortion loss with a Lagrangian parameter."""
     def __init__(self, lmbda=1e-2):
@@ -88,7 +90,6 @@ class RateDistortionLoss(torch.nn.Module):
         return out
 
 
-
 def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, optimizer_aux, patch_res, n_patch_per_sample, print_freq, epoch, clip_max_norm, folder_plot_grad):
     model.train()
     device = next(model.parameters()).device
@@ -108,6 +109,7 @@ def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, op
     progress = common_utils.ProgressMeter(len(train_dataloader), [batch_time, data_time, loss, aux_loss], prefix=f"Epoch: [{epoch}]")
 
     end = time.time()
+    
     for batch_id, input in enumerate(train_dataloader):
         # measure data loading time
         data_time.update(time.time() - end)
@@ -117,7 +119,6 @@ def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, op
         # print(list_patch_ids)
 
         for patch_id in list_patch_ids:
-
             optimizer.zero_grad()
             optimizer_aux.zero_grad()
 
@@ -149,7 +150,6 @@ def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, op
                 fileaddr = os.path.join(folder_plot_grad, f"epoch_{epoch:03d}_batchID_{batch_id:03d}")
                 common_pytorch.plot_grad_flow(model.named_parameters(), fileaddr)
 
-
             optimizer.step()
             optimizer_aux.step()
 
@@ -158,7 +158,6 @@ def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, op
             bpp.update(out_criterion['bpp'].detach().item())
             aux_loss.update(loss_aux.detach().item())
 
-
         # measure elapsed time
         batch_time.update(time.time() - end)
         end = time.time()
@@ -166,9 +165,7 @@ def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, op
         if batch_id % print_freq == 0:
             progress.display(batch_id)
 
-
     return {"loss": loss.avg, "aux_loss": aux_loss.avg, "bpp": bpp.avg, "mse":mse.avg}
-
 
 def compute_theoretical_bits(out_net):
     list_latent_bits = [torch.ceil((torch.log(likelihoods).sum(dim=(1, 2)) / (-math.log(2)))) for likelihoods in out_net['likelihoods'].values()]
@@ -210,8 +207,8 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
     with torch.no_grad():   # even though we are in eval mode this torch.no_grad() will additionally save some memory.
         for batch_id, input in enumerate(test_dataloader):
             # measure data loading time
-
             data_time.update(time.time() - end)
+
             if visFolder:
                 reconstructed_output = torch.empty(input["features"].size(), dtype=input["features"].dtype, device=torch.device("cpu"))
 
@@ -220,7 +217,6 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                 total_bits_actual = torch.zeros(input["features"].size(0), dtype=torch.long, device=torch.device("cpu"))
 
             for patch_id in range(n_patches):
-
                 dict_index = dict()
                 dict_weight = dict()
                 for r in list_res:
@@ -235,7 +231,6 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                         else:
                             dict_index[r], dict_weight[r], _, _ = struct_loader.getGraph(sampling_res=r[0], patch_res=r[1], num_hops=0, patch_id=patch_id)
 
-
                 if noPatching:
                     d = input["features"].to(device)
                 else:
@@ -244,6 +239,7 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                 out_net = model(d, dict_index, dict_weight, sample_res, patch_res)
                 out_criterion = criterion(out_net, d)
                 loss_aux = model.aux_loss()
+                
                 if checkWithActualCompression:
                     out_net['x_hat'].clamp_(0, 1)
                     theoretical_rates = compute_theoretical_bits(out_net)
@@ -260,10 +256,10 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                     diff_in_bits = (theoretical_rates - actual_rates).abs()
                     print(f"max difference={diff.max()}, min difference={diff.min()}")
                     print(f"diff in bits={diff_in_bits}, ratio (compressed/training)={torch.div(actual_rates, theoretical_rates)}%", flush=True)
+                    
                     isCloseReconstruction = torch.allclose(out_net["x_hat"], decompressed["x_hat"], atol=1e-06, rtol=0)
                     if not isCloseReconstruction:
                         warnings.warn("The output of decompressed image is not equal to image")
-
                     isCloseBits = torch.allclose(theoretical_rates, actual_rates, atol=0, rtol=1e-2)
                     if not isCloseBits:
                         warnings.warn("The number of compressed bits is not equal to the number of bits computed in training phase")
@@ -279,22 +275,21 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                     else:
                         reconstructed_output.narrow(dim=1, start=patch_id * nPix_per_patch, length=nPix_per_patch).copy_(out_net['x_hat'].detach().cpu())
 
-
             # measure elapsed time
             batch_time.update(time.time() - end)
             end = time.time()
 
-            if print_freq is not None and (batch_id % print_freq == 0):
+            if (print_freq is not None) and (batch_id % print_freq == 0):
                 progress.display(batch_id)
 
             if checkWithActualCompression:
                 for img_id in range(len(input["features"])):
                     list_name_and_rates.append({"filename":common_utils.extract_filename(input["filename"][img_id]), "theoretical_rate":total_bits_theoretical[img_id].item(), "actual_rate":total_bits_actual[img_id].item()})
+
             if visFolder:
                 # d_test = input["features"].to(device)
                 # out_net_test = model(d_test)
                 for img_id in range(len(input["features"])):
-
                     filename_common = common_utils.extract_filename(input["filename"][img_id])
                     fileAddress_original = os.path.join(visFolder, filename_common + "_original.png")
                     if not os.path.isfile(fileAddress_original):  # if original file does not exist
@@ -318,8 +313,6 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
             for d in list_name_and_rates:
                 f.write(f"{d['filename']}\t{d['theoretical_rate']}\t{d['actual_rate']}\n")
 
-
-
     return {"loss": loss.avg, "aux_loss": aux_loss.avg, "bpp": bpp.avg, "mse": mse.avg}
 
 def save_config(list_dicts, output_folder, filename=None):
@@ -336,6 +329,8 @@ def save_config(list_dicts, output_folder, filename=None):
 def save_checkpoint(state_dics, is_best, output_folder, filename=None):
     os.makedirs(output_folder, exist_ok=True)
     if filename:
+        if filename.endswith('.tar'): filename = filename.replace('.tar', '')
+        if filename.endswith('.pth'): filename = filename.replace('.pth', '')
         output_fileAddr = os.path.join(output_folder, filename)
     else:
         output_fileAddr = os.path.join(output_folder, f"checkpoint_{state_dics['epoch']:03d}")
@@ -379,7 +374,6 @@ parser.add_argument('--checkpoint-file', type=str, help='File address to resume 
 parser.add_argument("--out-dir", "-o", type=str, default="./", help="Output directory to save model and results.")
 parser.add_argument("--neighbor-struct-dir", "-nd", type=str, default="../GraphData", help="Directory to save/load neighboring structures.")
 parser.add_argument('--seed', type=int, help='Set random seed for reproducibility')
-
 # Dataset
 parser.add_argument('--train-data', '-i', type=str, default='./train.txt', help="A text file containing location of train images.")
 parser.add_argument('--test-data', '-t', type=str, help="A text file containing location of test images. This represents test mode (no training will be done)")
@@ -391,7 +385,6 @@ parser.add_argument("--healpix-res", "-hr", type=int, default=10, help="Resoluti
 parser.add_argument("--patch-res-train", "-prt", type=int, default=8, help="Resolution of the healpix patches (Negative value means no patching). For example, a value equal to 8 means patches of size 2^(8) x 2^(8) = 256x256 (as explained in Balle's paper.")
 parser.add_argument("--patch-res-valtest", "-prvt", type=int, default=8, help="Resolution of the healpix patches (Negative value means no patching). For example, a value equal to 8 means patches of size 2^(8) x 2^(8) = 256x256 (as explained in Balle's paper.")
 parser.add_argument("--n-patch-per-sample", "-np", type=int, default=1, help="Number of patches taken from each sample each time.")
-
 # Architecture config
 parser.add_argument('--model', '-m', default='SphereScaleHyperprior', type=str, choices=['SphereFactorizedPrior','SphereScaleHyperprior'], help='Model name to choose')
 parser.add_argument('--quality', '-q', default=4, type=int, choices=range(1, 9), help='Quality levels (1: lowest, highest: 8)')
@@ -399,7 +392,6 @@ parser.add_argument('--lambda', dest='lmbda', type=float, default=1e-2, help='Bi
 parser.add_argument('--learning-rate', '-lr', type=float, default=1e-4, help='Learning rate (default: %(default)s)')
 parser.add_argument('--learning-rate-aux', '-lraux', type=float, default=1e-3, help='Auxiliary loss learning rate (default: %(default)s)')
 parser.add_argument('--clip_max_norm', type=float, default=1., help='gradient clipping max norm')
-
 # Network config
 parser.add_argument('--max-epochs', '-e', type=int, default=1000, help='max epochs')
 parser.add_argument('--no-scheduler', '-ns', action='store_true', help='Disable scheduler')
@@ -412,12 +404,10 @@ parser.add_argument('--conv', '-c',  type=str, default='SDPAConv', help="Graph c
 parser.add_argument('--skip-connection-aggregation', '-sc',  type=str, default='sum', help="Mode for jumping knowledge")
 parser.add_argument('--pool-func', '-pf', type=str, default="stride", help="Pooling function.")
 parser.add_argument('--unpool-func', '-upf', type=str, default="pixel_shuffle", help="Unpooling function.")
-
 # HealPix
 parser.add_argument("--use-4connectivity", action='store_true', help='use 4 neighboring for graph construction')
 parser.add_argument("--use-euclidean", action='store_true', help='Use geodesic distance for graph weights')
 parser.add_argument("--weight-type", '-w', type=str, default='identity', help="Weighting function on distances between nodes of the graph")
-
 # SDPA
 parser.add_argument("--sdpa-normalization", '-sn', type=str, default='non', help="normalization method for sdpa convolutions")
 
@@ -442,14 +432,11 @@ def main():
     device = torch.device(device_str)
     print("Data will be processed on", device)
 
-
     # Healpix related parameters
     if args.conv == "SDPAConv":
         struct_loader = healpix_sdpa_struct_loader.HealpixSdpaStructLoader(weight_type=args.weight_type, use_geodesic=not args.use_euclidean, use_4connectivity=args.use_4connectivity, normalization_method=args.sdpa_normalization, cutGraphForPatchOutside=True, load_save_folder=args.neighbor_struct_dir)
     else:
         struct_loader = healpix_graph_loader.HealpixGraphLoader(weight_type=args.weight_type, use_geodesic=not args.use_euclidean, use_4connectivity=args.use_4connectivity, load_save_folder=args.neighbor_struct_dir)
-
-
 
     model_name = get_model_name(args.model)
     print("model=", model_name)
@@ -475,7 +462,6 @@ def main():
 
     assert len(inter_params) == 0
     assert len(union_params) - len(dict(net.named_parameters()).keys()) == 0
-
 
     optimizer = torch.optim.Adam((p for (n, p) in parameters if p.requires_grad), lr=args.learning_rate)
     optimizer_aux = torch.optim.Adam((p for (n, p) in aux_parameters if p.requires_grad), lr=args.learning_rate_aux)
@@ -547,7 +533,6 @@ def main():
         np.savez(output_fileAddr, loss_test=loss_test)
         return
 
-
     transform = torchvision.transforms.Compose([dataset.ToTensor(to_range_minusOne_to_plusOne=False)])
     train_dataset = dataset.HealpixDataset(args.train_data, transform=transform)
     train_dataloader = torch.utils.data.DataLoader(train_dataset, batch_size=args.batch_size_train, shuffle=True, num_workers=args.dataloader_num_workers)
@@ -588,7 +573,6 @@ def main():
                 scheduler.step() # type: ignore
                 scheduler_aux.step() # type: ignore
 
-
         if epoch % args.checkpoint_interval == 0:
             is_best = loss_validation["loss"] < best_loss if args.validation_data else False
             best_loss = min(loss_validation["loss"], best_loss) if args.validation_data else best_loss
@@ -627,4 +611,4 @@ if __name__ == '__main__':
     time_start = time.time()
     main()
     training_time = time.time() - time_start
-    print(f"Total training time: {int(training_time//3600)}h {int((training_time%3600)//60)}m {int(training_time%60)}s")
+    print(f"Total time: {int(training_time//3600)}h {int((training_time%3600)//60)}m {int(training_time%60)}s")

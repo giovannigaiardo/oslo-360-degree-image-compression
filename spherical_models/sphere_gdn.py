@@ -35,7 +35,6 @@ class SphereGDN(nn.Module):
         self.gamma = nn.Parameter(gamma)
 
     def forward(self, x):
-
         beta = self.beta_reparam(self.beta)
         gamma = self.gamma_reparam(self.gamma)
         norm = F.linear(x ** 2, gamma, beta)
