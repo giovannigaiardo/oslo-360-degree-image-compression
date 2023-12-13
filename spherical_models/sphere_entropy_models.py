@@ -16,7 +16,6 @@ from compressai.ops import LowerBound
 
 class _SphereEntropyCoder:
     """Proxy class to an actual entropy coder class."""
-
     def __init__(self, method):
         if not isinstance(method, str):
             raise ValueError(f'Invalid method type "{type(method)}"')
@@ -63,6 +62,7 @@ def pmf_to_quantized_cdf(pmf, precision=16):
 
 def _forward(self, *args):
     raise NotImplementedError()
+
 
 class SphereEntropyModel(nn.Module):
     r"""Entropy model base class.

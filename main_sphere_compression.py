@@ -5,6 +5,10 @@ if current_frame is not None:
     parent_dir = os.path.dirname(current_dir)
     sys.path.insert(0, parent_dir)
 import argparse
+import random
+import math
+import numpy as np
+import matplotlib.pyplot as plt
 import torch
 import torch.utils.data
 import torchvision
@@ -13,19 +17,15 @@ import utils.common_function as common_utils
 import utils.pytorch as common_pytorch
 import utils.healpix as hp_utils
 import healpy as hp
-
 import time
-import numpy as np
+from datetime import datetime
 
-import math
 import shutil
 from collections.abc import Iterable
 import spherical_models
 
 import healpix_graph_loader
 import healpix_sdpa_struct_loader
-import random
-import matplotlib.pyplot as plt
 
 import warnings
 
@@ -400,13 +400,14 @@ parser.add_argument('--no-scheduler', '-ns', action='store_true', help='Disable 
 parser.add_argument('--scheduler-milestones', nargs='+', type=int, default=[30, 130], help=" List of epoch indices for scheduler to adjust learning rate if no validation data is given.")
 parser.add_argument('--scheduler-gamma', type=float, default=np.sqrt(0.1), help='Multiplicative factor of learning rate decay')
 parser.add_argument('--scheduler-patience', type=int, default=10, help='Patience in terms of number of epochs for scheduler ReduceLROnPlateau')
+# TODO parser.add_argument('--validation-start', type=int, default=801, help='first epoch using validation for scheduler ReduceLROnPlateau')
 parser.add_argument('--gpu', '-g', action='store_true', help='enables cuda')
 parser.add_argument('--gpu_id', '-gid', type=int, default=-1, help='select cuda device by index. Default is -1 (cuda).')
 parser.add_argument('--conv', '-c',  type=str, default='SDPAConv', help="Graph convolution method")
 parser.add_argument('--skip-connection-aggregation', '-sc',  type=str, default='sum', help="Mode for jumping knowledge")
 parser.add_argument('--pool-func', '-pf', type=str, default="stride", help="Pooling function.")
 parser.add_argument('--unpool-func', '-upf', type=str, default="pixel_shuffle", help="Unpooling function.")
-# TODO: parser.add_argument('--attention', '-at', action='store_true', help='use additional attention modules in the En- and Decoder')
+parser.add_argument('--attention', '-at', action='store_true', help='use additional attention modules in the En- and Decoder')
 # HealPix
 parser.add_argument("--use-4connectivity", action='store_true', help='use 4 neighboring for graph construction')
 parser.add_argument("--use-euclidean", action='store_true', help='Use geodesic distance for graph weights')
@@ -447,9 +448,9 @@ def main():
     model = getattr(spherical_models, model_name)
     if args.skip_connection_aggregation == "cat": # To have almost the same number of parameters as sum or max aggregation
         N, M = quality_cfgs[model_name][args.quality]
-        net = model(2*N, M, args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func).to(device)
+        net = model(2*N, M, args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func, args.attention).to(device)
     else:
-        net = model(*quality_cfgs[model_name][args.quality], args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func).to(device)
+        net = model(*quality_cfgs[model_name][args.quality], args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func, args.attention).to(device)
 
     # Use list of tuples instead of dict to be able to later check the elements are unique and there is no intersection
     parameters = [(n, p) for n, p in net.named_parameters() if not n.endswith(".quantiles")]
@@ -536,7 +537,7 @@ def main():
         output_fileAddr = os.path.join(args.out_dir, "test_results.npz")
         np.savez(output_fileAddr, loss_test=loss_test)
         return
-
+    
     transform = torchvision.transforms.Compose([dataset.ToTensor(to_range_minusOne_to_plusOne=False)])
     train_dataset = dataset.HealpixDataset(args.train_data, transform=transform)
     train_dataloader = torch.utils.data.DataLoader(train_dataset, batch_size=args.batch_size_train, shuffle=True, num_workers=args.dataloader_num_workers)

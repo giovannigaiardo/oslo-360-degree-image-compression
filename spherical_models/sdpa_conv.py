@@ -27,7 +27,6 @@ class SDPAConv (torch.nn.Module):
 
     def reset_parameters(self):
         # Took it from torch.nn.Conv2d()
-
         torch.nn.init.kaiming_uniform_(self.weight, a=math.sqrt(5))
         # torch.nn.init.xavier_uniform_(self.weight, gain=2.)
         if self.bias is not None:
@@ -40,7 +39,8 @@ class SDPAConv (torch.nn.Module):
 
 
     def forward(self, x, neighbors_indices, neighbors_weights, valid_index=None):
-        assert (self.kernel_size-1)==neighbors_weights.size(1), "size does not match"
+        # in case of 1x1 convolution, the neighbors_indices and neighbors_weights are not needed
+        assert (self.kernel_size-1)==neighbors_weights.size(1) or self.kernel_size==1, "size does not match"
 
         out = torch.matmul(x, self.weight[0])
 
@@ -58,7 +58,6 @@ class SDPAConv (torch.nn.Module):
                 valid_rows = valid_index[:, col]
                 s = torch.mul(neighbors_weights[valid_rows, col].view(-1, 1), x.index_select(self.node_dim, neighbors_indices[valid_rows, col]))
                 out[:, valid_rows, :] += torch.matmul(s, self.weight[k])
-
 
         if self.bias is not None:
             out += self.bias

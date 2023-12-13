@@ -9,24 +9,25 @@ class SLB_Downsample(torch.nn.Module):
     r"""Spherical Layer Block for Downsampling consists of:
      one or several convolutions (with desired aggregation of conv outputs) +
      optional non-linearity on the output of conv +
+     optional attention module +
      optional down sampling
 
     Args:
-
+        attention_pos (int): -1 if no attention, 0 if attention at beginning, 1 if attention after non-linearity 
     """
     def __init__(self,
-                 conv_name,
-                 in_channels,
-                 out_channels,
-                 bias=True,
-                 hop=1,
+                 conv_name:str,
+                 in_channels:int,
+                 out_channels:int,
+                 bias:bool=True,
+                 hop:int=1,
                  skip_conn_aggr=None,
                  activation=None,
-                 activation_args=dict(),
+                 activation_args:dict=dict(),
                  pool_func=None,
-                 pool_size_sqrt=1):
+                 pool_size_sqrt=1,
+                 attention_pos:int=-1,):
         super().__init__()
-
         # 1- Setting convolution
         self.node_dim = 1
         self.list_conv = torch.nn.ModuleList()
@@ -47,6 +48,7 @@ class SLB_Downsample(torch.nn.Module):
         elif conv_name == "SDPAConv":
             conv = SDPAConv
             n_firstHopNeighbors = 8
+            # n_neighbors = 8
             n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1)
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors + 1, bias=bias, node_dim=self.node_dim))
             self.list_conv.extend(torch.nn.ModuleList([conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors + 1, bias=bias, node_dim=self.node_dim) for _ in range(num_conv - 1)]))
@@ -65,14 +67,15 @@ class SLB_Downsample(torch.nn.Module):
             self.register_parameter('skipconn', None)
 
         self.conv_out_channels = self.out_channels
+        
         # 2- Setting nonlinearity
+        # TODO: add residual block option
         if activation is None:
             self.register_parameter('activation', None)
         elif activation in ["GDN"]:
             self.activation = SphereGDN(self.out_channels, **activation_args)
         else:
             self.activation = getattr(torch.nn, activation)(**activation_args)
-
 
         # 3- Setting Downsampling
         self.pool_size_sqrt = pool_size_sqrt
@@ -88,13 +91,28 @@ class SLB_Downsample(torch.nn.Module):
             self.pool = "stride"
         else:
             raise ValueError('Pooling is not defined')
+        
+        # 4- Setting attention module
+        assert attention_pos in [-1, 0, 1], "attention_pos must be -1, 0 or 1 for Encoder"
+        self.attention_pos = attention_pos
+        if attention_pos in [0, 1]:
+            self.attention_module = AttentionModule(conv_name, self.out_channels if attention_pos else in_channels, bias, activation='ReLU', n_rb_trunk=3, n_rb_mask=3)
+        else:
+            self.attention_module = None
 
-
-    def forward(self, x, index, weight, valid_index=None, mapping=None):  # x is a tensor of size [batch_size, num_nodes, num_features]
+    def forward(self, x, index, weight, valid_index=None, mapping=None, index_=None, weight_=None, valid_index_=None):  # x is a tensor of size [batch_size, num_nodes, num_features]
         device = x.device
         index = index.to(device)
         weight = weight.to(device)
+        # index_, weight_ and valid_index_ for attention module after convolution
+        if index_ is not None: index_ = index_.to(device)
+        if weight_ is not None: weight_ = weight_.to(device)
+        if valid_index_ is not None: valid_index_ = valid_index_.to(device)
         valid_index = valid_index.to(device) if valid_index is not None else None
+        
+        if self.attention_pos == 0:
+            x = self.attention_module(x, index, weight, valid_index)
+        
         xs = []
         for conv in self.list_conv:
             if conv.__class__.__name__ == "SDPAConv":
@@ -103,7 +121,7 @@ class SLB_Downsample(torch.nn.Module):
                 x = conv(x, edge_index=index, edge_weight=weight)
             xs += [x] if self.pool!="stride" else [x.index_select(self.node_dim, torch.arange(0, x.size(self.node_dim), step=self.pool_size, device=x.device))]
         x = self.skipconn(xs) if self.skipconn is not None else xs[-1]
-
+        
         if mapping is not None:
             mapping = mapping.to(device)
             x = x.index_select(self.node_dim, mapping)
@@ -114,6 +132,8 @@ class SLB_Downsample(torch.nn.Module):
         if (self.pool is not None) and (not isinstance(self.pool, str)):
             x = torch.squeeze(self.pool(torch.unsqueeze(x, dim=0)), dim=0)
 
+        if self.attention_pos == 1:
+            x = self.attention_module(x, index_, weight_, valid_index_)
         return x
     
     def get_conv_input_res_offset(self):
@@ -136,7 +156,6 @@ class SLB_Downsample(torch.nn.Module):
         """
         if self.pool is None:
             return 0
-
         # Otherwise the unpooling is Upsampling
         return hp_utils.healpix_getResolutionDownsampled(0, self.pool_size_sqrt)
 
@@ -144,10 +163,11 @@ class SLB_Upsample(torch.nn.Module):
     r"""Spherical Layer Block for Upsampling sists of:
      one or several convolutions (with desired aggregation of conv outputs) +
      optional non-linearity on the output of conv +
+     optional attention module +
      optional up-sampling
 
     Args:
-
+        attention_pos (int): -1 if no attention, 0 if attention at beginning, 1 if attention after non-linearity, 2 if attention after conv
     """
     def __init__(self,
                  conv_name,
@@ -159,9 +179,9 @@ class SLB_Upsample(torch.nn.Module):
                  activation=None,
                  activation_args=dict(),
                  unpool_func=None,
-                 unpool_size_sqrt=1):
+                 unpool_size_sqrt=1,
+                 attention_pos:int=-1,):
         super().__init__()
-
         self.node_dim = 1
 
         # 1- Setting up upsampling
@@ -177,7 +197,6 @@ class SLB_Upsample(torch.nn.Module):
             out_channels *= self.unpool_size
         else:
             raise ValueError('Unpooling is not defined')
-
 
         # 2- Setting convolution
         self.list_conv = torch.nn.ModuleList()
@@ -217,21 +236,27 @@ class SLB_Upsample(torch.nn.Module):
         self.conv_out_channels = self.out_channels
         if unpool_func == "pixel_shuffle":
             self.out_channels //= self.unpool_size
-
+        
         # 3- Setting nonlinearity
+        # TODO: add residual block option
         if activation is None:
             self.register_parameter('activation', None)
         elif activation in ["GDN"]:
             self.activation = SphereGDN(self.out_channels, **activation_args)
         else:
             self.activation = getattr(torch.nn, activation)(**activation_args)
+        
+        # 4- Setting attention module
+        assert attention_pos in [-1, 0, 1, 2], "attention_pos must be -1, 0, 1 or 2 for Decoder"
+        self.attention_pos = attention_pos
+        if attention_pos in [0, 1, 2]:
+            self.attention_module = AttentionModule(conv_name, self.out_channels if attention_pos else in_channels, bias, activation='ReLU', n_rb_trunk=3, n_rb_mask=3)
+        else:
+            self.attention_module = None
 
-
-    def forward(self, x, index, weight, valid_index=None, mapping=None):  # x is a tensor of size [batch_size, num_nodes, num_features]
+    def forward(self, x, index, weight, valid_index=None, mapping=None, index_=None, weight_=None, valid_index_=None):  # x is a tensor of size [batch_size, num_nodes, num_features]
+        if mapping is not None: raise NotImplementedError("Not implemented")
         device = x.device
-
-        if mapping is not None:
-            raise NotImplementedError("Not implemented")
 
         # Note for unpooling:
         # if unpooling is Upsample the order is: Upsample then Convolution
@@ -242,6 +267,14 @@ class SLB_Upsample(torch.nn.Module):
         index = index.to(device)
         weight = weight.to(device)
         valid_index = valid_index.to(device) if valid_index is not None else None
+        # index_, weight_ and valid_index_ for attention module after convolution
+        if index_ is not None: index_ = index_.to(device)
+        if weight_ is not None: weight_ = weight_.to(device)
+        if valid_index_ is not None: valid_index_ = valid_index_.to(device)
+        
+        if self.attention_pos == 0:
+            x = self.attention_module(x, index, weight, valid_index)
+        
         xs = []
         for conv in self.list_conv:
             if conv.__class__.__name__ == "SDPAConv":
@@ -254,9 +287,15 @@ class SLB_Upsample(torch.nn.Module):
         if (self.unpool is not None) and (self.unpool.__class__.__name__ == "SpherePixelShuffle"):
             x = self.unpool(x)
 
+        if self.attention_pos == 2:
+            x = self.attention_module(x, index_, weight_, valid_index_)
+        
         if self.activation is not None:
             x = self.activation(x)
 
+        if self.attention_pos == 1:
+            x = self.attention_module(x, index_, weight_, valid_index_)
+        
         return x
 
     def get_conv_input_res_offset(self):
@@ -272,11 +311,9 @@ class SLB_Upsample(torch.nn.Module):
         """
         if self.unpool is None:
             return 0
-
         # There is an unpooling
         if self.unpool.__class__.__name__ == "SpherePixelShuffle":
             return 0
-
         # Otherwise the unpooling is Upsampling
         return hp_utils.healpix_getResolutionUpsampled(0, self.unpool_size_sqrt)
 
@@ -290,9 +327,171 @@ class SLB_Upsample(torch.nn.Module):
         """
         if self.unpool is None:
                     return 0
-
         # Otherwise the unpooling is Upsampling
         return hp_utils.healpix_getResolutionUpsampled(0, self.unpool_size_sqrt)
+
+
+class AttentionModule(torch.nn.Module):
+    r"""Attention Module introduced in Cheng et al. 2020: "Learned Image Compression with Discretized Gaussian Mixture Likelihoods and Attention Modules" (https://ieeexplore.ieee.org/document/9156817)
+    
+    Args:
+        conv_name (str): convolution operator
+        in_channels (int): number of input channels of the previous layer
+        bias (bool): True if bias should be included. Default is True
+        activation (str): activation function after every convolution except the last. Default is 'ReLU'
+        n_rb_trunk (int): number of residual blocks in the trunk branch (minimum 1)
+        n_rb_mask (int): number of residual blocks in the mask branch (minimum 1)
+    """
+    def __init__(self,
+                 conv_name:str,
+                 in_channels:int,
+                 bias:bool=True,
+                 activation:str='ReLU',
+                 n_rb_trunk:int=3,
+                 n_rb_mask:int=3):
+        super().__init__()
+        self.conv_name = conv_name
+        self.in_channels = in_channels
+        self.bias = bias
+        self.activation = activation
+        self.rb = ResBlock(conv_name, in_channels, bias, activation=activation)
+        self.n_rb_trunk = n_rb_trunk
+        self.n_rb_mask = n_rb_mask
+        
+        # 1x1 convolution
+        self.node_dim = 1
+        if conv_name == "ChebConv":
+            conv = getattr(torch_g_nn, conv_name)
+            self.conv1 = conv(in_channels=in_channels, out_channels=in_channels, K=1, bias=bias, node_dim=self.node_dim)
+        elif conv_name in ['TAGConv', 'SGConv']:  # the graph convolutions in torch_geometric which need number of hop as input
+            conv = getattr(torch_g_nn, conv_name)
+            self.conv1 = conv(in_channels=in_channels, out_channels=in_channels, K=1, bias=bias, node_dim=self.node_dim)
+        elif conv_name in ['GraphConv']:  # These convolutions don't accept number of hops as input
+            conv = getattr(torch_g_nn, conv_name)
+            self.conv1 = conv(in_channels=in_channels, out_channels=in_channels, aggr='mean', bias=bias, node_dim=self.node_dim)
+        elif conv_name == "SDPAConv":
+            conv = SDPAConv
+            self.conv1 = conv(in_channels=in_channels, out_channels=in_channels, kernel_size=1, bias=bias, node_dim=self.node_dim)
+        else:
+            raise ValueError('Convolution is not defined')
+        # residual blocks
+        self.rbs_mask = torch.nn.ModuleList([ResBlock(conv_name, in_channels, bias, activation) for _ in range(n_rb_mask)])
+        self.rbs_trunk = torch.nn.ModuleList([ResBlock(conv_name, in_channels, bias, activation) for _ in range(n_rb_trunk)])
+        
+    def forward(self, x, index, weight, valid_index=None, mapping=None):
+        device = x.device
+        index = index.to(device)
+        weight = weight.to(device)
+        valid_index = valid_index.to(device) if valid_index is not None else None
+        # additional inputs to convolution forward function
+        conv_kwargs = {
+            'neighbors_indices': index,
+            'neighbors_weights': weight,
+            'valid_index': valid_index
+        } if self.conv_name=='SDPAConv' else {
+            'edge_index': index,
+            'edge_weight': weight
+        }
+        # mask branch
+        for i, conv in enumerate(self.rbs_mask):
+            x_mask = conv(x if i==0 else x_mask, index, weight, valid_index, mapping)
+        
+        x_mask = self.conv1(x, **conv_kwargs)
+        x_mask = torch.sigmoid(x_mask)
+        
+        # trunk branch
+        for i, conv in enumerate(self.rbs_trunk):
+            x_trunk = conv(x if i==0 else x_trunk, index, weight, valid_index, mapping)
+        
+        x = x + torch.multiply(x_mask, x_trunk)
+        
+        if mapping is not None:
+            mapping = mapping.to(device)
+            x = x.index_select(self.node_dim, mapping)
+        return x
+
+class ResBlock(torch.nn.Module):
+    r"""Residual Block consisting of:
+    input: feature map with N channels
+     convk1s1 (N/2) + ReLU +
+     convk3s1 (N/2) + ReLU +
+     convk1s1 (N) + 
+     skip connection (addition)
+    """
+    def __init__(self,
+                 conv_name:str,
+                 in_channels:int,
+                 bias:bool=True,
+                 activation=None,
+                 activation_args:dict=dict()):
+        super().__init__()
+        self.conv_name = conv_name
+        self.in_channels = in_channels
+        self.bias = bias
+        self.activation = activation
+        
+        hop = 1
+        self.node_dim = 1
+        self.list_conv = torch.nn.ModuleList()
+        if conv_name == "ChebConv":
+            conv = getattr(torch_g_nn, conv_name)
+            self.list_conv = torch.nn.ModuleList([
+                conv(in_channels, in_channels//2, K=1, bias=bias, node_dim=self.node_dim),
+                conv(in_channels//2, in_channels//2, K=hop+1, bias=bias, node_dim=self.node_dim),
+                conv(in_channels//2, in_channels, K=1, bias=bias, node_dim=self.node_dim),])
+        elif conv_name in ['TAGConv', 'SGConv']:  # the graph convolutions in torch_geometric which need number of hop as input
+            conv = getattr(torch_g_nn, conv_name)
+            self.list_conv = torch.nn.ModuleList([
+                conv(in_channels, in_channels//2, K=1, bias=bias, node_dim=self.node_dim),
+                conv(in_channels//2, in_channels//2, K=hop, bias=bias, node_dim=self.node_dim),
+                conv(in_channels//2, in_channels, K=1, bias=bias, node_dim=self.node_dim),])
+        elif conv_name in ['GraphConv']:  # These convolutions don't accept number of hops as input
+            conv = getattr(torch_g_nn, conv_name)
+            self.list_conv = torch.nn.ModuleList([
+                conv(in_channels, in_channels//2, aggr='mean', bias=bias, node_dim=self.node_dim),
+                conv(in_channels//2, in_channels//2, aggr='mean', bias=bias, node_dim=self.node_dim),
+                conv(in_channels//2, in_channels, aggr='mean', bias=bias, node_dim=self.node_dim),])
+        elif conv_name == "SDPAConv":
+            conv = SDPAConv
+            self.list_conv = torch.nn.ModuleList([
+                conv(in_channels, in_channels//2, kernel_size=1, bias=bias, node_dim=self.node_dim),
+                conv(in_channels//2, in_channels//2, kernel_size=9, bias=bias, node_dim=self.node_dim),
+                conv(in_channels//2, in_channels, kernel_size=1, bias=bias, node_dim=self.node_dim),])
+        else:
+            raise ValueError('Convolution is not defined')
+        
+        if activation is None:
+            self.register_parameter('activation', None)
+        elif activation in ["GDN"]:
+            self.activation = SphereGDN(in_channels//2, **activation_args)
+        else:
+            self.activation = getattr(torch.nn, activation)(**activation_args)
+
+    def forward(self, x, index, weight, valid_index=None, mapping=None):
+        device = x.device
+        index = index.to(device)
+        weight = weight.to(device)
+        valid_index = valid_index.to(device) if valid_index is not None else None
+        # additional inputs to convolution forward function
+        conv_kwargs = {
+            'neighbors_indices': index,
+            'neighbors_weights': weight,
+            'valid_index': valid_index
+        } if self.conv_name=='SDPAConv' else {
+            'edge_index': index,
+            'edge_weight': weight
+        }
+        for i, conv in enumerate(self.list_conv):
+            x_out = conv(x if i==0 else x_out, **conv_kwargs)
+            if (self.activation is not None) and (i < (len(self.list_conv)-1)):
+                x_out = self.activation(x_out)
+        
+        x_out += x
+        
+        if mapping is not None:
+            mapping = mapping.to(device)
+            x_out = x_out.index_select(self.node_dim, mapping)
+        return x_out
 
 
 
