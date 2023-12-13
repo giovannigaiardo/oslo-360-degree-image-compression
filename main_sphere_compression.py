@@ -415,6 +415,7 @@ parser.add_argument("--weight-type", '-w', type=str, default='identity', help="W
 parser.add_argument("--sdpa-normalization", '-sn', type=str, default='non', help="normalization method for sdpa convolutions")
 
 def main():
+    print('='*40+f' {datetime.now().strftime("%d-%m-%Y %H:%M:%S")} '+'='*40)
     args = parser.parse_args()
 
     print("=========== printing args ===========")
