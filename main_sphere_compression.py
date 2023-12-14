@@ -474,7 +474,8 @@ def main():
     n_parameters_dict = dict()
     n_parameters_dict["# model parameters"] = sum(p.numel() for (n, p) in parameters if p.requires_grad)
     n_parameters_dict["# entropy bottleneck(s) parameters"] = sum(p.numel() for (n, p) in aux_parameters if p.requires_grad)
-#    print(n_parameters_dict)
+    for key, val in n_parameters_dict.items():
+        print(f'{key}: {val//int(1e6):,}M')
 
     # print("=================================")
     # print("parameter names:")
