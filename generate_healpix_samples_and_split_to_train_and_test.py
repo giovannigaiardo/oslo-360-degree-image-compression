@@ -21,6 +21,7 @@ parser.add_argument("--image-dir", "-i", type=str, default="./", help="Directory
 parser.add_argument("--image-ext", "-e", type=str, default="jpg", choices=["jpg", "jpeg", "png", "tiff"], help="Extension of images.")
 parser.add_argument("--healpix-res", "-r", type=int, default=10, help="Resolution of the healpix for sampling.")
 parser.add_argument("--run-healpix-sampling", "-s", action="store_true", help="Run healpix sampling.")
+parser.add_argument("--keep-existing", action="store_true", help="Don't overwrite already sampled images.")
 parser.add_argument("--no-set-separation", action="store_true", help="Do not create text file to split train/test/validation sets")
 parser.add_argument("--out-dir", "-o", type=str, default="./", help="Output directory where the healpix sampling are stored in numpy arrays.")
 parser.add_argument("--ratio-train-data", "-t", type=float, default=0.75, help="Ratio of data that will be considered as training data.")
@@ -63,10 +64,13 @@ def main(argv):
         list_np_filename[i] = np_filename
         np_fileAddress = os.path.join(out_dir, np_filename)
         if run_healpixSampling:
-            print("HEALPix sampling of image:", img_filename, flush=True)
-            I = Image.open(file_path)
-            colors = hp_utils.sampleEquirectangularForHEALPix(np.array(I), nside, interpolation=args.interpolation, nest=True)
-            np.save(np_fileAddress, colors)
+            if args.keep_existing and os.path.isfile(np_fileAddress):
+                print('HEALPix sampling exists of image:', img_filename, flush=True)
+            else:
+                print("HEALPix sampling of image:", img_filename, flush=True)
+                I = Image.open(file_path)
+                colors = hp_utils.sampleEquirectangularForHEALPix(np.array(I), nside, interpolation=args.interpolation, nest=True)
+                np.save(np_fileAddress, colors)
         else:
             assert os.path.isfile(np_fileAddress), f"file {np_fileAddress} does not exist"
 
