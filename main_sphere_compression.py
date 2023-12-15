@@ -458,8 +458,8 @@ def main():
     aux_parameters = [(n, p) for n, p in net.named_parameters() if n.endswith(".quantiles")]
 
     # Make sure we don't have an intersection of parameters
-    parameters_name_set = set(n for n, p in parameters)
-    aux_parameters_name_set = set(n for n, p in aux_parameters)
+    parameters_name_set = set(n for n, _ in parameters)
+    aux_parameters_name_set = set(n for n, _ in aux_parameters)
     assert len(parameters) == len(parameters_name_set)
     assert len(aux_parameters) == len(aux_parameters_name_set)
 
@@ -469,14 +469,14 @@ def main():
     assert len(inter_params) == 0
     assert len(union_params) - len(dict(net.named_parameters()).keys()) == 0
 
-    optimizer = torch.optim.Adam((p for (n, p) in parameters if p.requires_grad), lr=args.learning_rate)
-    optimizer_aux = torch.optim.Adam((p for (n, p) in aux_parameters if p.requires_grad), lr=args.learning_rate_aux)
+    optimizer = torch.optim.Adam((p for (_, p) in parameters if p.requires_grad), lr=args.learning_rate)
+    optimizer_aux = torch.optim.Adam((p for (_, p) in aux_parameters if p.requires_grad), lr=args.learning_rate_aux)
 
     n_parameters_dict = dict()
-    n_parameters_dict["# model parameters"] = sum(p.numel() for (n, p) in parameters if p.requires_grad)
-    n_parameters_dict["# entropy bottleneck(s) parameters"] = sum(p.numel() for (n, p) in aux_parameters if p.requires_grad)
+    n_parameters_dict["# model parameters"] = sum(p.numel() for (_, p) in parameters if p.requires_grad)
+    n_parameters_dict["# entropy bottleneck(s) parameters"] = sum(p.numel() for (_, p) in aux_parameters if p.requires_grad)
     for key, val in n_parameters_dict.items():
-        print(f'{key}: {val//int(1e6):,}M')
+        print(f'{key}: {common_utils.human_readable_number(val)}')
 
     # print("=================================")
     # print("parameter names:")

@@ -228,3 +228,21 @@ def bits2Bytes(bits, to, bsize=1024):
         r = [b / bsize for b in r]
 
     return(r)
+
+def human_readable_number(num):
+    """get a number as string in a human readable format, e.g., 1.2e6->'1.2M'
+        the maximum unit is P (Peta)
+       sample code:
+           print('#parameters= ' + human_readable_number(1.2e6)))
+       sample output:
+           #parameters= 1.2M
+    """
+    u = ''
+    units = ['', 'K', 'M', 'G', 'T']
+    for i, unit in enumerate(units):
+        if abs(num) < 1000:
+            u = unit
+            break
+        num /= 1000
+        if i==(len(units)-1): u = 'P'
+    return f'{num:.3f}'.rstrip('0').rstrip('.') + str(u)
