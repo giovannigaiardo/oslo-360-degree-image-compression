@@ -106,7 +106,7 @@ def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, op
     healpix_resolution_patch_level = hp.nside2order(hp.npix2nside(n_patches)) if not noPatching else None
     list_res = [sample_res + offset if noPatching else (sample_res + offset, patch_res + offset) for offset in model.get_resOffset()]
 
-    progress = common_utils.ProgressMeter(len(train_dataloader), [batch_time, data_time, loss, aux_loss], prefix=f"Epoch: [{epoch}]")
+    progress = common_utils.ProgressMeter(len(train_dataloader), [batch_time, data_time, loss, aux_loss], prefix=f"Epoch: [{epoch+1}]")
 
     end = time.time()
     
@@ -197,7 +197,7 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
 
     if print_freq is not None:
         progress = common_utils.ProgressMeter(len(test_dataloader), [batch_time, data_time, loss, aux_loss, mse],
-                                              prefix=f"Test/Validation Epoch: [{epoch}]")
+                                              prefix=f"Test/Validation Epoch: [{epoch if epoch is None else epoch+1}]")
 
     if visFolder:
         os.makedirs(visFolder, exist_ok=True)
@@ -331,10 +331,9 @@ def save_checkpoint(state_dics, is_best, output_folder, filename=None):
     if filename:
         if filename.endswith('.tar'): filename = filename.replace('.tar', '')
         if filename.endswith('.pth'): filename = filename.replace('.pth', '')
-        output_fileAddr = os.path.join(output_folder, filename)
     else:
-        output_fileAddr = os.path.join(output_folder, f"checkpoint_{state_dics['epoch']:03d}")
-    output_fileAddr += ".pth.tar"
+        filename = f"checkpoint_{state_dics['epoch']+1:03d}"
+    output_fileAddr = os.path.join(output_folder, filename+'.pth.tar')
     torch.save(state_dics, output_fileAddr)
     print(f'saved checkpoint to {output_fileAddr}')
     if is_best:
@@ -370,10 +369,10 @@ parser.add_argument('--foldername-valtest', type=str, help='Local folder to save
 parser.add_argument('--foldername-plot-gradient', type=str, help='Local folder to save plots of gradients')
 parser.add_argument('--print-freq', default=10, type=int, help='print frequency')
 parser.add_argument('--interval-save-valtest', type=int, default=20, help='Interval to be used for storing data in mollview')
-
 # Saving config
 parser.add_argument('--checkpoint-interval', type=int, default=10, help='Interval to be used for saving data either for inference or resuming training')
 parser.add_argument('--checkpoint-file', type=str, help='File address to resume training from the previous saved checkpoint')
+parser.add_argument('--loss-file', type=str, default='loss.txt', help='File name to store loss values after every epoch. Empty string for no saving.')
 parser.add_argument("--out-dir", "-o", type=str, default="./", help="Output directory to save model and results.")
 parser.add_argument("--neighbor-struct-dir", "-nd", type=str, default="../GraphData", help="Directory to save/load neighboring structures.")
 parser.add_argument('--seed', type=int, help='Set random seed for reproducibility')
@@ -410,7 +409,6 @@ parser.add_argument('--conv', '-c',  type=str, default='SDPAConv', help="Graph c
 parser.add_argument('--skip-connection-aggregation', '-sc',  type=str, default='sum', help="Mode for jumping knowledge")
 parser.add_argument('--pool-func', '-pf', type=str, default="stride", help="Pooling function.")
 parser.add_argument('--unpool-func', '-upf', type=str, default="pixel_shuffle", help="Unpooling function.")
-parser.add_argument('--attention', '-at', action='store_true', help='use additional attention modules in the En- and Decoder')
 # HealPix
 parser.add_argument("--use-4connectivity", action='store_true', help='use 4 neighboring for graph construction')
 parser.add_argument("--use-euclidean", action='store_true', help='Use geodesic distance for graph weights')
@@ -556,13 +554,16 @@ def main():
         validation_dataset = dataset.HealpixDataset(args.validation_data, transform=transform)
         validation_dataloader = torch.utils.data.DataLoader(validation_dataset, batch_size=args.batch_size_valtest, shuffle=False, num_workers=args.dataloader_num_workers)
         assert validation_dataset.resolution == args.healpix_res, "resolution of validation dataset doesn't match with input dataset"
-
+    # save loss
+    if args.loss_file:
+        with open(os.path.join(args.out_dir, args.loss_file), 'a') as f:
+            f.write('='*40+f' {datetime.now().strftime("%d-%m-%Y %H:%M:%S")} '+'='*40+'\n')
     # to visualize gradient status
     plotGradFolder = os.path.join(args.out_dir, args.foldername_plot_gradient) if args.foldername_plot_gradient is not None else None
     if plotGradFolder:
         os.makedirs(plotGradFolder, exist_ok=True)
     best_loss = 1e10
-    for epoch in range(last_epoch + 1, args.max_epochs):
+    for epoch in range(last_epoch + 1, args.max_epochs): # epoch=0...max_epochs-1, printing and checkpoint saving in 1...max_epochs
         loss_train = train_epoch(train_dataloader, struct_loader, net, criterion, optimizer, optimizer_aux, args.patch_res_train, args.n_patch_per_sample, args.print_freq, epoch, args.clip_max_norm, plotGradFolder)
 
         if epoch == 0:
@@ -570,14 +571,22 @@ def main():
             save_config([args.__dict__, n_parameters_dict, {"seedValue":seedValue}], args.out_dir, filename="config.txt")
 
         list_mean_losses[epoch] = loss_train
-        print(f"Loss train: Epoch [{epoch:04n}/{args.max_epochs:04n}]:", ', '.join([f'{k}={v:6.4f}' for k, v in loss_train.items()]), flush=True)
+        loss_str = f"Loss train: Epoch [{epoch+1:04n}/{args.max_epochs:04n}]: " + ', '.join([f'{k}={v:6.4f}' for k, v in loss_train.items()])
+        print(loss_str, flush=True)
+        if args.loss_file:
+            with open(os.path.join(args.out_dir, args.loss_file), 'a') as f:
+                f.write(loss_str + '\n')
 
         if args.validation_data:  # validation data
-            saveVis = ((epoch % args.interval_save_valtest == 0) or (epoch == args.max_epochs-1)) and (args.foldername_valtest is not None)
+            saveVis = (((epoch+1) % args.interval_save_valtest == 0) or ((epoch+1) == args.max_epochs)) and (args.foldername_valtest is not None)
             valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if saveVis else None
             loss_validation = test_epoch(validation_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, epoch)
             list_mean_losses_validation[epoch] = loss_validation
-            print(f"Loss validation: Epoch [{epoch:04n}/{args.max_epochs:04n}]:", ', '.join([f'{k}={v:6.4f}' for k, v in loss_validation.items()]), flush=True)
+            loss_str = f"Loss validation: Epoch [{epoch+1:04n}/{args.max_epochs:04n}]: " + ', '.join([f'{k}={v:6.4f}' for k, v in loss_validation.items()])
+            print(loss_str, flush=True)
+            if args.loss_file:
+                with open(os.path.join(args.out_dir, args.loss_file), 'a') as f:
+                    f.write(loss_str + '\n')
             if not args.no_scheduler:
                 scheduler.step(loss_validation["loss"])
                 scheduler_aux.step(loss_validation["aux_loss"])
@@ -586,7 +595,7 @@ def main():
                 scheduler.step() # type: ignore
                 scheduler_aux.step() # type: ignore
 
-        if epoch % args.checkpoint_interval == 0:
+        if (epoch+1) % args.checkpoint_interval == 0:
             is_best = loss_validation["loss"] < best_loss if args.validation_data else False
             best_loss = min(loss_validation["loss"], best_loss) if args.validation_data else best_loss
             states = {
