@@ -3,7 +3,7 @@ from torch_geometric import nn as torch_g_nn
 from spherical_models import SDPAConv, SphereSkipConnection, SpherePixelShuffle, SphereGDN
 from utils import common_function as util_common
 from utils import healpix as hp_utils
-
+# pyright: reportGeneralTypeIssues=warning
 
 class SLB_Downsample(torch.nn.Module):
     r"""Spherical Layer Block for Downsampling consists of:
@@ -14,6 +14,7 @@ class SLB_Downsample(torch.nn.Module):
 
     Args:
         attention_pos (int): -1 if no attention, 0 if attention at beginning, 1 if attention after non-linearity 
+        n_rbs (int): number of residual blocks if activation is 'RB'
     """
     def __init__(self,
                  conv_name:str,
@@ -21,12 +22,13 @@ class SLB_Downsample(torch.nn.Module):
                  out_channels:int,
                  bias:bool=True,
                  hop:int=1,
-                 skip_conn_aggr=None,
-                 activation=None,
+                 skip_conn_aggr:str=None,
+                 activation:str=None,
                  activation_args:dict=dict(),
-                 pool_func=None,
-                 pool_size_sqrt=1,
-                 attention_pos:int=-1,):
+                 pool_func:str=None,
+                 pool_size_sqrt:int=1,
+                 attention_pos:int=-1,
+                 n_rbs:int=3):
         super().__init__()
         # 1- Setting convolution
         self.node_dim = 1
@@ -69,11 +71,14 @@ class SLB_Downsample(torch.nn.Module):
         self.conv_out_channels = self.out_channels
         
         # 2- Setting nonlinearity
-        # TODO: add residual block option
+        self.activation_name = activation
         if activation is None:
+            self.activation_name = ''
             self.register_parameter('activation', None)
-        elif activation in ["GDN"]:
+        elif activation.upper() == "GDN":
             self.activation = SphereGDN(self.out_channels, **activation_args)
+        elif activation.upper() == "RB":
+            self.activation = torch.nn.ModuleList([ResBlock(conv_name, self.out_channels, bias) for _ in range(n_rbs)])
         else:
             self.activation = getattr(torch.nn, activation)(**activation_args)
 
@@ -101,6 +106,7 @@ class SLB_Downsample(torch.nn.Module):
             self.attention_module = None
 
     def forward(self, x, index, weight, valid_index=None, mapping=None, index_=None, weight_=None, valid_index_=None):  # x is a tensor of size [batch_size, num_nodes, num_features]
+        'index_, weight_ and valid_index_ denote the respective tensors after convolution (if RB as nonlinearity or attention used)'
         device = x.device
         index = index.to(device)
         weight = weight.to(device)
@@ -126,12 +132,16 @@ class SLB_Downsample(torch.nn.Module):
             mapping = mapping.to(device)
             x = x.index_select(self.node_dim, mapping)
 
-        if self.activation is not None:
+        if (self.activation is not None) and (self.activation_name.upper() != "RB"):
             x = self.activation(x)
 
         if (self.pool is not None) and (not isinstance(self.pool, str)):
             x = torch.squeeze(self.pool(torch.unsqueeze(x, dim=0)), dim=0)
-
+        
+        if self.activation_name.upper() == "RB":
+            for conv in self.activation:
+                x = conv(x, index_, weight_, valid_index_)
+        
         if self.attention_pos == 1:
             x = self.attention_module(x, index_, weight_, valid_index_)
         return x
@@ -168,19 +178,21 @@ class SLB_Upsample(torch.nn.Module):
 
     Args:
         attention_pos (int): -1 if no attention, 0 if attention at beginning, 1 if attention after non-linearity, 2 if attention after conv
+        n_rbs (int): number of residual blocks if activation is 'RB'
     """
     def __init__(self,
-                 conv_name,
-                 in_channels,
-                 out_channels,
-                 bias=True,
-                 hop=1,
-                 skip_conn_aggr=None,
-                 activation=None,
-                 activation_args=dict(),
-                 unpool_func=None,
-                 unpool_size_sqrt=1,
-                 attention_pos:int=-1,):
+                 conv_name:str,
+                 in_channels:int,
+                 out_channels:int,
+                 bias:bool=True,
+                 hop:int=1,
+                 skip_conn_aggr:str=None,
+                 activation:str=None,
+                 activation_args:dict=dict(),
+                 unpool_func:str=None,
+                 unpool_size_sqrt:int=1,
+                 attention_pos:int=-1,
+                 n_rbs:int=3,):
         super().__init__()
         self.node_dim = 1
 
@@ -238,11 +250,14 @@ class SLB_Upsample(torch.nn.Module):
             self.out_channels //= self.unpool_size
         
         # 3- Setting nonlinearity
-        # TODO: add residual block option
+        self.activation_name = activation
         if activation is None:
+            self.activation_name = ''
             self.register_parameter('activation', None)
-        elif activation in ["GDN"]:
+        elif activation.upper() == "GDN":
             self.activation = SphereGDN(self.out_channels, **activation_args)
+        elif activation.upper() == "RB":
+            self.activation = torch.nn.ModuleList([ResBlock(conv_name, self.out_channels, bias) for _ in range(n_rbs)])
         else:
             self.activation = getattr(torch.nn, activation)(**activation_args)
         
@@ -255,6 +270,7 @@ class SLB_Upsample(torch.nn.Module):
             self.attention_module = None
 
     def forward(self, x, index, weight, valid_index=None, mapping=None, index_=None, weight_=None, valid_index_=None):  # x is a tensor of size [batch_size, num_nodes, num_features]
+        'index_, weight_ and valid_index_ denote the respective tensors after convolution (if RB as nonlinearity or attention used)'
         if mapping is not None: raise NotImplementedError("Not implemented")
         device = x.device
 
@@ -291,7 +307,11 @@ class SLB_Upsample(torch.nn.Module):
             x = self.attention_module(x, index_, weight_, valid_index_)
         
         if self.activation is not None:
-            x = self.activation(x)
+            if self.activation_name.upper() == "RB":
+                for conv in self.activation:
+                    x = conv(x, index_, weight_, valid_index_)
+            else:
+                x = self.activation(x)
 
         if self.attention_pos == 1:
             x = self.attention_module(x, index_, weight_, valid_index_)
@@ -413,8 +433,8 @@ class AttentionModule(torch.nn.Module):
 class ResBlock(torch.nn.Module):
     r"""Residual Block consisting of:
     input: feature map with N channels
-     convk1s1 (N/2) + ReLU +
-     convk3s1 (N/2) + ReLU +
+     convk1s1 (N/2) + ReLU (or other) +
+     convk3s1 (N/2) + ReLU (or other) +
      convk1s1 (N) + 
      skip connection (addition)
     """
@@ -422,13 +442,12 @@ class ResBlock(torch.nn.Module):
                  conv_name:str,
                  in_channels:int,
                  bias:bool=True,
-                 activation=None,
+                 activation='ReLU',
                  activation_args:dict=dict()):
         super().__init__()
         self.conv_name = conv_name
         self.in_channels = in_channels
         self.bias = bias
-        self.activation = activation
         
         hop = 1
         self.node_dim = 1

@@ -15,37 +15,38 @@ class SphereFactorizedPrior(SphereCompressionModel):
         M (int): Number of channels in the expansion layers (last layer of the
             encoder and last layer of the hyperprior decoder)
     """
-    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention=False, **kwargs):
+    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', **kwargs):
         super().__init__(entropy_bottleneck_channels=M, **kwargs)
         self.attention = attention
-        attention_pos = 1 if attention else -1
+        a_pos = 1 if attention else -1
+        self.activation = activation
         ####################### g_a #######################
         self.g_a = torch.nn.ModuleList()
         self.g_a.append(SLB_Downsample(conv_name, 3, N, hop=2, skip_conn_aggr=skip_conn_aggr,
-                                        activation="GDN",
+                                        activation=activation,
                                         pool_func=pool_func, pool_size_sqrt=2))
         self.g_a.append(SLB_Downsample(conv_name, N, N, hop=2, skip_conn_aggr=skip_conn_aggr,
-                                       activation="GDN",
-                                       pool_func=pool_func, pool_size_sqrt=2, attention_pos=attention_pos))
+                                       activation=activation,
+                                       pool_func=pool_func, pool_size_sqrt=2, attention_pos=a_pos))
         self.g_a.append(SLB_Downsample(conv_name, N, N, hop=2, skip_conn_aggr=skip_conn_aggr,
-                                       activation="GDN",
+                                       activation=activation,
                                        pool_func=pool_func, pool_size_sqrt=2))
         # For the last layer there is no GDN anymore:
         self.g_a.append(SLB_Downsample(conv_name, N, M, hop=2, skip_conn_aggr=skip_conn_aggr,
-                                       pool_func=pool_func, pool_size_sqrt=2, attention_pos=attention_pos))
+                                       pool_func=pool_func, pool_size_sqrt=2, attention_pos=a_pos))
 
         ####################### g_s #######################
         self.g_s = torch.nn.ModuleList()
         a_pos = (0 if attention else -1)
         self.g_s.append(SLB_Upsample(conv_name, M, N, hop=2, skip_conn_aggr=skip_conn_aggr,
-                                     activation="GDN", activation_args={"inverse":True},
+                                     activation=activation, activation_args={"inverse":True},
                                      unpool_func=unpool_func, unpool_size_sqrt=2, attention_pos=a_pos))
         a_pos = (2 if attention else -1)
         self.g_s.append(SLB_Upsample(conv_name, N, N, hop=2, skip_conn_aggr=skip_conn_aggr,
-                                     activation="GDN", activation_args={"inverse": True},
+                                     activation=activation, activation_args={"inverse": True},
                                      unpool_func=unpool_func, unpool_size_sqrt=2, attention_pos=a_pos))
         self.g_s.append(SLB_Upsample(conv_name, N, N, hop=2, skip_conn_aggr=skip_conn_aggr,
-                                     activation="GDN", activation_args={"inverse": True},
+                                     activation=activation, activation_args={"inverse": True},
                                      unpool_func=unpool_func, unpool_size_sqrt=2))
         # For the last layer there is no GDN anymore:
         self.g_s.append(SLB_Upsample(conv_name, N, 3, hop=2, skip_conn_aggr=skip_conn_aggr,
@@ -61,8 +62,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
         # compute convolution resolution offset
         g_a_output = list(np.cumsum([layerBlock.get_output_res_offset() for layerBlock in self.g_a]))
         self._g_a_offset = [self.g_a[0].get_conv_input_res_offset()]
-        test_get_conv_input_res_offset = [self.g_a[i].get_conv_input_res_offset() for i in range(len(self.g_a))]
-        self._g_a_offset.extend([self.g_a[i].get_conv_input_res_offset()+g_a_output[i-1] for i in range(1, len(self.g_a))])
+        self._g_a_offset.extend([self.g_a[i].get_conv_input_res_offset() + g_a_output[i-1] for i in range(1, len(self.g_a))])
 
         g_s_output = list(np.cumsum([layerBlock.get_output_res_offset() for layerBlock in self.g_s]))
         g_s_output = [res + g_a_output[-1] for res in g_s_output]
@@ -78,7 +78,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
         y = x
         for i in range(len(self.g_a)):
             conv_res = type(data_res)(np.add(data_res, self._g_a_offset[i]))
-            if self.attention and (self.g_a[i].attention_pos > 0): # for attention after convolution
+            if (self.activation.upper()=='RB') or (self.attention and (self.g_a[i].attention_pos > 0)): # for attention after convolution or RBs as nonlinearity
                 conv_res_ = type(data_res)(np.add(data_res, self._g_a_offset[i+1] if i<(len(self.g_a)-1) else self._g_s_offset[0]))
                 index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
             else:
@@ -96,7 +96,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
         x_hat = y_hat
         for i in range(len(self.g_s)):
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[i]))
-            if self.attention and (self.g_s[i].attention_pos > 0): # for attention after convolution
+            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)): # for attention after convolution
                 conv_res_ = type(data_res)(np.add(data_res, self._g_s_offset[i+1] if i<(len(self.g_s)-1) else self._g_a_offset[0]))
                 index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
             else:
@@ -124,7 +124,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
         y = x
         for i in range(len(self.g_a)):
             conv_res = type(data_res)(np.add(data_res, self._g_a_offset[i]))
-            if self.attention and (self.g_a[i].attention_pos > 0): # for attention after convolution
+            if (self.activation.upper()=='RB') or (self.attention and (self.g_a[i].attention_pos > 0)):
                 conv_res_ = type(data_res)(np.add(data_res, self._g_a_offset[i+1] if i<(len(self.g_a)-1) else self._g_s_offset[0]))
                 index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
             else:
@@ -138,14 +138,13 @@ class SphereFactorizedPrior(SphereCompressionModel):
     def decompress(self, strings, shape, dict_index, dict_weight, res, patch_res=None, dict_valid_index=None):
         assert isinstance(strings, list) and len(strings) == 1
         y_hat = self.entropy_bottleneck.decompress(strings[0], shape)
-
         data_res = res if patch_res is None else (res, patch_res)
 
         ########### apply g_s ###########
         x_hat = y_hat
         for i in range(len(self.g_s)):
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[i]))
-            if self.attention and (self.g_s[i].attention_pos > 0): # for attention after convolution
+            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)):
                 conv_res_ = type(data_res)(np.add(data_res, self._g_s_offset[i+1] if i<(len(self.g_s)-1) else self._g_a_offset[0]))
                 index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
             else:
