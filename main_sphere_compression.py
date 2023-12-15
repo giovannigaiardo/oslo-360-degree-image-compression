@@ -633,4 +633,4 @@ if __name__ == '__main__':
     time_start = time.time()
     main()
     training_time = time.time() - time_start
-    print(f"Total time: {int(training_time//3600)}h {int((training_time%3600)//60)}m {int(training_time%60)}s")
+    print(f"Total time: {common_utils.format_seconds(training_time)}")

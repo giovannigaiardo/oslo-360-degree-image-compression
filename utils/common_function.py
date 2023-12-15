@@ -246,3 +246,18 @@ def human_readable_number(num):
         num /= 1000
         if i==(len(units)-1): u = 'P'
     return f'{num:.3f}'.rstrip('0').rstrip('.') + str(u)
+
+def format_seconds(s):
+    """get seconds as string in the format [<days>d ][<hours>h ][<minutes>m ]<seconds>s, e.g., 61.4->'1m 1s'
+       sample code:
+           print('Time: ' + format_seconds(61.4)))
+       sample output:
+           Time: 1m 1s
+    """
+    d, h, m, s = int(s // 86400), int((s%86400) // 3600), int((s%3600) // 60), int(s % 60)
+    out = ''
+    if d: out += f'{d}d '
+    if d or h: out += f'{h}h '
+    if d or h or m: out += f'{m}m '
+    out += f'{s}s'
+    return out
