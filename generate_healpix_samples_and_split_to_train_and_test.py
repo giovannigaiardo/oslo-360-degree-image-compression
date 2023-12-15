@@ -65,9 +65,9 @@ def main(argv):
         np_fileAddress = os.path.join(out_dir, np_filename)
         if run_healpixSampling:
             if args.keep_existing and os.path.isfile(np_fileAddress):
-                print('HEALPix sampling exists of image:', img_filename, flush=True)
+                print(f'[{i+1:04n}/{len(list_files):04n}] HEALPix sampling exists of image:', img_filename, flush=True)
             else:
-                print("HEALPix sampling of image:", img_filename, flush=True)
+                print(f'[{i+1:04n}/{len(list_files):04n}] HEALPix sampling of image:', img_filename, flush=True)
                 I = Image.open(file_path)
                 colors = hp_utils.sampleEquirectangularForHEALPix(np.array(I), nside, interpolation=args.interpolation, nest=True)
                 np.save(np_fileAddress, colors)
