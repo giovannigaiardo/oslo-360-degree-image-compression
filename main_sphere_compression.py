@@ -515,7 +515,7 @@ def main():
 
         if "list_mean_losses_validation" in checkpoint:
             list_mean_losses_validation = checkpoint["list_mean_losses_validation"]
-            if epoch_delta > 0: list_mean_losses.extend([None] * (epoch_delta))
+            if epoch_delta > 0: list_mean_losses_validation.extend([None] * (epoch_delta))
 
         if not args.no_scheduler:
             if "scheduler_state_dict" in checkpoint:
