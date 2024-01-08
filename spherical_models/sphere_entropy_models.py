@@ -458,7 +458,7 @@ class SphereGaussianConditional(SphereEntropyModel):
 
     This is a re-implementation of the Gaussian conditional layer in
     *tensorflow/compression*. See the `tensorflow documentation
-    <https://tensorflow.github.io/compression/docs/api_docs/python/tfc/GaussianConditional.html>`__
+    <https://github.com/tensorflow/compression/blob/v1.3/docs/api_docs/python/tfc/GaussianConditional.md>`__
     for more information.
     """
 
