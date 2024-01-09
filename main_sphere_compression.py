@@ -373,6 +373,7 @@ parser.add_argument('--interval-save-valtest', type=int, default=20, help='Inter
 parser.add_argument('--checkpoint-interval', type=int, default=10, help='Interval to be used for saving data either for inference or resuming training')
 parser.add_argument('--checkpoint-file', type=str, help='File address to resume training from the previous saved checkpoint')
 parser.add_argument('--loss-file', type=str, default='loss.txt', help='File name to store loss values after every epoch. Empty string for no saving.')
+parser.add_argument('--filename-test-results', type=str, default='test_results', help='File name to store test loss values. Will be stored as <filename_test_results>.npz')
 parser.add_argument("--out-dir", "-o", type=str, default="./", help="Output directory to save model and results.")
 parser.add_argument("--neighbor-struct-dir", "-nd", type=str, default="../GraphData", help="Directory to save/load neighboring structures.")
 parser.add_argument('--seed', type=int, help='Set random seed for reproducibility')
@@ -540,7 +541,7 @@ def main():
         loss_test = test_epoch(test_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, checkWithActualCompression=True)
         print("Loss test:", ', '.join([f'{k}={v:6.4f}' for k, v in loss_test.items()]), flush=True)
         os.makedirs(args.out_dir, exist_ok=True)
-        output_fileAddr = os.path.join(args.out_dir, "test_results.npz")
+        output_fileAddr = os.path.join(args.out_dir, args.filename_test_results+'.npz')
         np.savez(output_fileAddr, loss_test=loss_test)
         return
     
