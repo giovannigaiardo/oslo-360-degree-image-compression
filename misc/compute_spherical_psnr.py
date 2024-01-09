@@ -15,6 +15,7 @@ from PIL import Image, ImageFile
 ImageFile.LOAD_TRUNCATED_IMAGES = True  # To solve the problem on the GRID
 import math
 import dataset
+import time
 
 def check_colat_valid(theta):
     """Raises exception if theta is not within 0 and pi"""
@@ -25,7 +26,6 @@ def check_colat_valid(theta):
 def ang2vec(colat, lon):
     """ang2vec : convert angles to 3D position vector
     """
-
     check_colat_valid(colat)
     sintheta = np.sin(colat)
     return sintheta * np.cos(lon), sintheta * np.sin(lon), np.cos(colat)
@@ -66,8 +66,6 @@ def get_imagename(file_addr, prefix="", suffix=""):
     end = -len(suffix) if len(suffix) != 0 else None
     return filename[len(prefix):end]
 
-
-
 def load_image(file_addr):
     if not os.path.isfile(file_addr):  # if original file does not exist
         raise ValueError("file " + file_addr + " does not exist")
@@ -82,8 +80,7 @@ def read_rateFile(file_addr):
     rates = dict()
     with open(file_addr) as fp:
         for line in fp:
-            if line[0]=="#":
-                continue
+            if line[0]=="#": continue
             vals = line.split()
             if vals[0] in rates:
                 raise ValueError("name already exists in the rate files")
@@ -141,6 +138,7 @@ def compute_WSPSNR(ref, out, projection):
     else:
         raise ValueError("Projection not defined")
     return wspsnr
+
 parser = argparse.ArgumentParser()
 
 parser.add_argument("--original-dir", "-o", type=str, help="Directory where the original images are.")
@@ -165,14 +163,12 @@ parser.add_argument("--rate-prefix", "-ratef", type=str, default="", help="File 
 parser.add_argument("--rate-suffix", "-rates", type=str, default="", help="File name suffix in each reconstructed image in the rate text file.")
 parser.add_argument("--sphere-points", "-s", type=str, help="File that shows sphere points uniformly sampled.")
 
-
 def main(argv):
     args = parser.parse_args(argv)
     print("=========== printing args ===========")
     for key, val in args.__dict__.items():
         print(f"{key:_<40}: {val}\n")  # check this for all kinds of formatting
     print("=" * 60 + "\n")
-
 
     nameWidth = 20
     psnrWidth = 22
@@ -213,9 +209,8 @@ def main(argv):
         fmt_rate = '{:^' + str(rateWidth) + 'd}'
 
         for i, uncompressed_filename in enumerate(test_dataset.list_filenames):
-        
             image_name = get_imagename(uncompressed_filename, args.test_files_prefix, args.test_files_suffix)
-            print(f"Analyzing image {image_name} [{i:04n}/{len(test_dataset.list_filenames):04n}]", flush=True)
+            print(f"Analyzing image {image_name} [{i+1:04n}/{len(test_dataset.list_filenames):04n}]", flush=True)
 
             orig_addr = os.path.join(args.original_dir, args.original_prefix+image_name+args.original_suffix+"."+args.original_ext)
             orig_img = load_image(orig_addr)
@@ -226,6 +221,7 @@ def main(argv):
             # uncompressed_addr = os.path.join(test_dataset.root_dir, args.uncompressed_prefix+image_name+args.uncompressed_suffix+"."+args.uncompressed_ext)
             uncompressed_addr = os.path.join(test_dataset.root_dir, uncompressed_filename)
             uncompressed_img = load_image(uncompressed_addr)
+            
             ### Compute SPSNR
             ref_sampleSPSNR = sample_sphere(orig_img, args.projection_original, colat, lon)
             out_sampleSPSNR = sample_sphere(rec_img, args.projection, colat, lon)
@@ -234,7 +230,6 @@ def main(argv):
             SpsnrMeter_color.update(SPSNR)
             SPSNR_gray = compute_PSNR(rgb2gray(ref_sampleSPSNR), rgb2gray(out_sampleSPSNR))
             SpsnrMeter_gray.update(SPSNR_gray)
-
 
             ### Compute WSPSNR
             WSPSNR = compute_WSPSNR(uncompressed_img, rec_img, args.projection)
@@ -254,7 +249,6 @@ def main(argv):
             rate_actual = rate.get("Actual", None)
             actualRateMeter.update(rate_actual)
 
-
             line = image_name.center(nameWidth) + \
                    (fmt_psnr * 4).format(SPSNR_gray, WSPSNR_gray, SPSNR, WSPSNR) + \
                    (fmt_rate * 2).format(rate_theoretical, rate_actual)
@@ -270,9 +264,9 @@ def main(argv):
         f.write(line + "\n")
 
 
-
-    print("finished")
-
 if __name__ == "__main__":
+    time_start = time.time()
     main(sys.argv[1:])
+    total_time = time.time() - time_start
+    print(f"finished in {common_utils.format_seconds(total_time)}")
 
