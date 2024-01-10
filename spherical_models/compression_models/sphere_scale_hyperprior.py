@@ -3,7 +3,7 @@ import torch
 from spherical_models.compression_models import SphereCompressionModel
 from spherical_models import SphereGaussianConditional
 from compressai.models.utils import update_registered_buffers
-from spherical_models import SLB_Downsample, SLB_Upsample
+from spherical_models import SLB_Downsample, SLB_Upsample, SDPAConv
 import numpy as np
 # pyright: reportGeneralTypeIssues=warning
 # From Balle's tensorflow compression examples
@@ -15,6 +15,7 @@ SCALES_LEVELS = 64
 def get_scale_table(min=SCALES_MIN, max=SCALES_MAX, levels=SCALES_LEVELS):  # pylint: disable=W0622
     return torch.exp(torch.linspace(math.log(min), math.log(max), levels))
 
+
 class SphereScaleHyperprior(SphereCompressionModel):
     r"""Scale Hyperprior model for spherical data.
 
@@ -23,7 +24,7 @@ class SphereScaleHyperprior(SphereCompressionModel):
         M (int): Number of channels in the expansion layers (last layer of the
             encoder and last layer of the hyperprior decoder)
     """
-    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', **kwargs):
+    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', context_model:str='', **kwargs):
         super().__init__(entropy_bottleneck_channels=N, **kwargs)
         self.attention = attention
         a_pos = 1 if attention else -1
@@ -42,7 +43,6 @@ class SphereScaleHyperprior(SphereCompressionModel):
         # For the last layer there is no GDN anymore:
         self.g_a.append(SLB_Downsample(conv_name, N, M, hop=2, skip_conn_aggr=skip_conn_aggr,
                                        pool_func=pool_func, pool_size_sqrt=2, attention_pos=a_pos))
-
         ####################### g_s #######################
         self.g_s = torch.nn.ModuleList()
         a_pos = (0 if attention else -1)
@@ -59,7 +59,6 @@ class SphereScaleHyperprior(SphereCompressionModel):
         # For the last layer there is no GDN anymore:
         self.g_s.append(SLB_Upsample(conv_name, N, 3, hop=2, skip_conn_aggr=skip_conn_aggr,
                                      unpool_func=unpool_func, unpool_size_sqrt=2))
-
         ####################### h_a #######################
         self.h_a = torch.nn.ModuleList()
         # effective hop=1 => num_conv = 1, and there is no downsampling
@@ -71,7 +70,6 @@ class SphereScaleHyperprior(SphereCompressionModel):
         # For the last layer there is no ReLu anymore:
         self.h_a.append(SLB_Downsample(conv_name, N, N, hop=2, skip_conn_aggr=skip_conn_aggr,
                                        pool_func=pool_func, pool_size_sqrt=2))
-
         ####################### h_s #######################
         self.h_s = torch.nn.ModuleList()
         self.h_s.append(SLB_Upsample(conv_name, N, N, hop=2, skip_conn_aggr=skip_conn_aggr,
@@ -83,14 +81,23 @@ class SphereScaleHyperprior(SphereCompressionModel):
         # effective hop=1 => num_conv = 1, and there is no Upsampling
         self.h_s.append(SLB_Upsample(conv_name, N, M, hop=1, skip_conn_aggr=None,
                                      activation="ReLU", activation_args={"inplace": True}))
-
+        ################## Context Model ##################
+        self.context_model = context_model
+        if context_model:
+            self.autoregressive = SLB_Downsample(conv_name, M, M, hop=2, skip_conn_aggr=skip_conn_aggr,
+                                     activation="ReLU", activation_args={"inplace": True}, masked=context_model)
+            self.combine_ar_hp = torch.nn.Sequential(
+                SLB_Downsample('SDPAConv', 2*M, M+256, hop=1, skip_conn_aggr=skip_conn_aggr,
+                               activation="ReLU", activation_args={"inplace": True}, conv1x1=True),
+                SLB_Downsample('SDPAConv', M+256, M+128, hop=1, skip_conn_aggr=skip_conn_aggr,
+                               activation="ReLU", activation_args={"inplace": True}, conv1x1=True),
+                SLB_Downsample('SDPAConv', M+128, M, hop=1, skip_conn_aggr=skip_conn_aggr, conv1x1=True)
+            )
         ###################################################
         self.gaussian_conditional = SphereGaussianConditional(None)
         self.N = int(N)
         self.M = int(M)
-
         self._computeResOffset()
-
 
     def _computeResOffset(self):
         # compute convolution resolution offset
@@ -101,20 +108,19 @@ class SphereScaleHyperprior(SphereCompressionModel):
         h_a_output = list(np.cumsum([layerBlock.get_output_res_offset() for layerBlock in self.h_a]))
         h_a_output = [res+g_a_output[-1] for res in h_a_output]
         self._h_a_offset = [self.h_a[0].get_conv_input_res_offset() + g_a_output[-1]]
-        self._h_a_offset.extend([self.h_a[i].get_conv_input_res_offset()+h_a_output[i-1] for i in range(1, len(self.h_a))])
+        self._h_a_offset.extend([self.h_a[i].get_conv_input_res_offset() + h_a_output[i-1] for i in range(1, len(self.h_a))])
 
         h_s_output = list(np.cumsum([layerBlock.get_output_res_offset() for layerBlock in self.h_s]))
         h_s_output = [res+h_a_output[-1] for res in h_s_output]
-        self._h_s_offset = [self.h_s[0].get_conv_input_res_offset()+h_a_output[-1]]
-        self._h_s_offset.extend([self.h_s[i].get_conv_input_res_offset() + h_s_output[i - 1] for i in range(1, len(self.h_s))])
+        self._h_s_offset = [self.h_s[0].get_conv_input_res_offset() + h_a_output[-1]]
+        self._h_s_offset.extend([self.h_s[i].get_conv_input_res_offset() + h_s_output[i-1] for i in range(1, len(self.h_s))])
 
         assert h_s_output[-1] == g_a_output[-1], "resolutions do not match"
 
         g_s_output = list(np.cumsum([layerBlock.get_output_res_offset() for layerBlock in self.g_s]))
-        g_s_output = [res + g_a_output[-1] for res in g_s_output]
+        g_s_output = [res+g_a_output[-1] for res in g_s_output]
         self._g_s_offset = [self.g_s[0].get_conv_input_res_offset() + g_a_output[-1]]
-        self._g_s_offset.extend([self.g_s[i].get_conv_input_res_offset() + g_s_output[i - 1] for i in range(1, len(self.g_s))])
-
+        self._g_s_offset.extend([self.g_s[i].get_conv_input_res_offset() + g_s_output[i-1] for i in range(1, len(self.g_s))])
 
     def get_resOffset(self):
         return set(self._g_a_offset + self._h_a_offset + self._h_s_offset + self._g_s_offset)
@@ -146,19 +152,24 @@ class SphereScaleHyperprior(SphereCompressionModel):
         # print("z.max()=", z.max(), "z.min()=", z.min())
         # print("torch.abs(y).max()=", torch.abs(y).max(), "torch.abs(y).min()=", torch.abs(y).min())
         z_hat, z_likelihoods = self.entropy_bottleneck(z)
-
         ########### apply h_s ###########
         scales_hat = z_hat
         for i in range(len(self.h_s)):
             conv_res = type(data_res)(np.add(data_res, self._h_s_offset[i]))
             scales_hat = self.h_s[i](scales_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
-
         # print("applying h_s")
         # print("scales_hat.mean()=", scales_hat.mean(), "z_hat.mean()=", z_hat.mean())
         # print("scales_hat.max()=", scales_hat.max(), "scales_hat.min()=", scales_hat.min())
         # print("z_hat.max()=", z_hat.max(), "z_hat.min()=", z_hat.min())
-        y_hat, y_likelihoods = self.gaussian_conditional(y, scales_hat)
-
+        
+        skip_quant = bool(self.context_model)
+        if skip_quant: # take quantization out of self.gaussian_conditional.forward()
+            y_hat = self.gaussian_conditional.quantize(y, 'noise' if self.gaussian_conditional.training else 'dequantize', means=None) # TODO add mean if needed
+            conv_res = type(data_res)(np.add(data_res, self._g_s_offset[0]))
+            phi_sp = self.autoregressive(y_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
+            scales_hat = self.combine_ar_hp(torch.cat([scales_hat, phi_sp], dim=-1))
+            # TODO meanHyperprior: scales_hat, means_hat = scales_hat.chunk(2, -1)
+        y_hat, y_likelihoods = self.gaussian_conditional(y if not skip_quant else y_hat, scales_hat, skip_quant=skip_quant)
         ########### apply g_s ###########
         x_hat = y_hat
         for i in range(len(self.g_s)):
@@ -170,7 +181,6 @@ class SphereScaleHyperprior(SphereCompressionModel):
                 index_, weight_, valid_index_ = None, None, None
             x_hat = self.g_s[i](x_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None,
                 index_=index_, weight_=weight_, valid_index_=valid_index_)
-
         # print("applying g_s")
         # print("x_hat.mean()=", x_hat.mean(), "y_hat.mean()=", y_hat.mean())
         # print("x_hat.max()=", x_hat.max(), "x_hat.min()=", x_hat.min())
@@ -213,7 +223,6 @@ class SphereScaleHyperprior(SphereCompressionModel):
                 index_, weight_, valid_index_ = None, None, None
             y = self.g_a[i](y, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None,
                 index_=index_, weight_=weight_, valid_index_=valid_index_)
-
         ########### apply h_a ###########
         z = torch.abs(y)
         for i in range(len(self.h_a)):
@@ -222,13 +231,18 @@ class SphereScaleHyperprior(SphereCompressionModel):
 
         z_strings = self.entropy_bottleneck.compress(z)
         z_hat = self.entropy_bottleneck.decompress(z_strings, z.size()[1])
-
         ########### apply h_s ###########
         scales_hat = z_hat
         for i in range(len(self.h_s)):
             conv_res = type(data_res)(np.add(data_res, self._h_s_offset[i]))
             scales_hat = self.h_s[i](scales_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
-
+        # TODO check implementation
+        # skip_quant = bool(self.context_model)
+        # if skip_quant:
+        #     y_hat = self.gaussian_conditional.quantize(y, 'noise' if self.gaussian_conditional.training else 'dequantize', means=None) # TODO add mean if needed
+        #     conv_res = type(data_res)(np.add(data_res, self._g_s_offset[0]))
+        #     phi_sp = self.autoregressive(y_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
+        #     scales_hat = self.combine_ar_hp(torch.cat([scales_hat, phi_sp], dim=-1))
         indexes = self.gaussian_conditional.build_indexes(scales_hat)
         y_strings = self.gaussian_conditional.compress(y, indexes)
         return {"strings": [y_strings, z_strings], "shape": z.size()[1]}
@@ -243,10 +257,9 @@ class SphereScaleHyperprior(SphereCompressionModel):
         for i in range(len(self.h_s)):
             conv_res = type(data_res)(np.add(data_res, self._h_s_offset[i]))
             scales_hat = self.h_s[i](scales_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
-
+        # TODO add context model
         indexes = self.gaussian_conditional.build_indexes(scales_hat)
         y_hat = self.gaussian_conditional.decompress(strings[0], indexes)
-
         ########### apply g_s ###########
         x_hat = y_hat
         for i in range(len(self.g_s)):

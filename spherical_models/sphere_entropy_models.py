@@ -74,9 +74,7 @@ class SphereEntropyModel(nn.Module):
         entropy_coder_precision (int): set the entropy coder precision
     """
 
-    def __init__(
-        self, likelihood_bound=1e-9, entropy_coder=None, entropy_coder_precision=16
-    ):
+    def __init__(self, likelihood_bound=1e-9, entropy_coder=None, entropy_coder_precision=16):
         super().__init__()
 
         if entropy_coder is None:
@@ -149,11 +147,7 @@ class SphereEntropyModel(nn.Module):
 
     @staticmethod
     def dequantize(inputs, means=None):
-        if means is not None:
-            outputs = inputs.type_as(means)
-            outputs += means
-        else:
-            outputs = inputs.float()
+        outputs = inputs.type_as(means) + means if means is not None else inputs.float()
         return outputs
 
     @classmethod
@@ -410,7 +404,6 @@ class SphereEntropyBottleneck(SphereEntropyModel):
         values = x.reshape(x.size(0), 1, -1)
 
         # Add noise or quantize
-
         outputs = self.quantize(
             values, "noise" if training else "dequantize", self._get_medians()
         )
@@ -461,7 +454,6 @@ class SphereGaussianConditional(SphereEntropyModel):
     <https://github.com/tensorflow/compression/blob/v1.3/docs/api_docs/python/tfc/GaussianConditional.md>`__
     for more information.
     """
-
     def __init__(self, scale_table, *args, scale_bound=0.11, tail_mass=1e-9, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -472,7 +464,7 @@ class SphereGaussianConditional(SphereEntropyModel):
             raise ValueError(f'Invalid scale_table length "{len(scale_table)}"')
 
         if scale_table and (
-            scale_table != sorted(scale_table) or any(s <= 0 for s in scale_table)
+            (scale_table != sorted(scale_table)) or any(s <= 0 for s in scale_table)
         ):
             raise ValueError(f'Invalid scale_table "({scale_table})"')
 
@@ -549,26 +541,20 @@ class SphereGaussianConditional(SphereEntropyModel):
     def _likelihood(self, inputs, scales, means=None):
         "type: (Tensor, Tensor, Optional[Tensor]) -> Tensor"
         half = float(0.5)
-
-        if means is not None:
-            values = inputs - means
-        else:
-            values = inputs
-
+        values = inputs - means if means is not None else inputs
+        values = torch.abs(values)
         scales = self.lower_bound_scale(scales)
 
-        values = torch.abs(values)
         upper = self._standardized_cumulative((half - values) / scales)
         lower = self._standardized_cumulative((-half - values) / scales)
         likelihood = upper - lower
-
         return likelihood
 
-    def forward(self, inputs, scales, means=None, training=None):
+    def forward(self, inputs, scales, means=None, training=None, skip_quant:bool=False):
         "type: (Tensor, Tensor, Optional[Tensor]) -> Tuple[Tensor, Tensor]"
         if training is None:
             training = self.training
-        outputs = self.quantize(inputs, "noise" if training else "dequantize", means)
+        outputs = self.quantize(inputs, "noise" if training else "dequantize", means) if not skip_quant else inputs
         likelihood = self._likelihood(outputs, scales, means)
         if self.use_likelihood_bound:
             likelihood = self.likelihood_lower_bound(likelihood)

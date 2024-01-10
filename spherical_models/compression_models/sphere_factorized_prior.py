@@ -15,7 +15,8 @@ class SphereFactorizedPrior(SphereCompressionModel):
         M (int): Number of channels in the expansion layers (last layer of the
             encoder and last layer of the hyperprior decoder)
     """
-    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', **kwargs):
+    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', context_model:str='', **kwargs):
+        if context_model: raise NotImplementedError("Context model not implemented yet for SphereFactorizedPrior")
         super().__init__(entropy_bottleneck_channels=M, **kwargs)
         self.attention = attention
         a_pos = 1 if attention else -1
@@ -34,7 +35,6 @@ class SphereFactorizedPrior(SphereCompressionModel):
         # For the last layer there is no GDN anymore:
         self.g_a.append(SLB_Downsample(conv_name, N, M, hop=2, skip_conn_aggr=skip_conn_aggr,
                                        pool_func=pool_func, pool_size_sqrt=2, attention_pos=a_pos))
-
         ####################### g_s #######################
         self.g_s = torch.nn.ModuleList()
         a_pos = (0 if attention else -1)
@@ -51,11 +51,9 @@ class SphereFactorizedPrior(SphereCompressionModel):
         # For the last layer there is no GDN anymore:
         self.g_s.append(SLB_Upsample(conv_name, N, 3, hop=2, skip_conn_aggr=skip_conn_aggr,
                                      unpool_func=unpool_func, unpool_size_sqrt=2))
-
         ###################################################
         self.N = int(N)
         self.M = int(M)
-
         self._computeResOffset()
 
     def _computeResOffset(self):
@@ -89,9 +87,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
         # print("y.mean()=", y.mean(), "x.mean()=", x.mean())
         # print("y.max()=", y.max(), "y.min()=", y.min())
         # print("x.max()=", x.max(), "x.min()=", x.min())
-
         y_hat, y_likelihoods = self.entropy_bottleneck(y)
-
         ########### apply g_s ###########
         x_hat = y_hat
         for i in range(len(self.g_s)):
@@ -103,7 +99,6 @@ class SphereFactorizedPrior(SphereCompressionModel):
                 index_, weight_, valid_index_ = None, None, None
             x_hat = self.g_s[i](x_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None,
                 index_=index_, weight_=weight_, valid_index_=valid_index_)
-
         # print("applying g_s")
         # print("x_hat.mean()=", x_hat.mean(), "y_hat.mean()=", y_hat.mean())
         # print("x_hat.max()=", x_hat.max(), "x_hat.min()=", x_hat.min())
@@ -139,7 +134,6 @@ class SphereFactorizedPrior(SphereCompressionModel):
         assert isinstance(strings, list) and len(strings) == 1
         y_hat = self.entropy_bottleneck.decompress(strings[0], shape)
         data_res = res if patch_res is None else (res, patch_res)
-
         ########### apply g_s ###########
         x_hat = y_hat
         for i in range(len(self.g_s)):

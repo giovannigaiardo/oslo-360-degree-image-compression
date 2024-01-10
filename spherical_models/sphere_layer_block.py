@@ -28,7 +28,11 @@ class SLB_Downsample(torch.nn.Module):
                  pool_func:str=None,
                  pool_size_sqrt:int=1,
                  attention_pos:int=-1,
-                 n_rbs:int=3):
+                 n_rbs:int=3,
+                 masked:str='',
+                 conv1x1:bool=False):
+        if (conv_name != 'SDPAConv') and (masked not in ['', 'full'] or conv1x1):
+            raise NotImplementedError("masked and 1x1 convolution only implemented for SDPAConv")
         super().__init__()
         # 1- Setting convolution
         self.node_dim = 1
@@ -52,8 +56,9 @@ class SLB_Downsample(torch.nn.Module):
             n_firstHopNeighbors = 8
             # n_neighbors = 8
             n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1)
-            self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors + 1, bias=bias, node_dim=self.node_dim))
-            self.list_conv.extend(torch.nn.ModuleList([conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors + 1, bias=bias, node_dim=self.node_dim) for _ in range(num_conv - 1)]))
+            self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors+1 if not conv1x1 else 1, bias=bias, node_dim=self.node_dim, masked=masked))
+            self.list_conv.extend(torch.nn.ModuleList(
+                [conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors+1 if not conv1x1 else 1, bias=bias, node_dim=self.node_dim, masked=masked) for _ in range(num_conv-1)]))
         else:
             raise ValueError('Convolution is not defined')
 
@@ -105,11 +110,11 @@ class SLB_Downsample(torch.nn.Module):
         else:
             self.attention_module = None
 
-    def forward(self, x, index, weight, valid_index=None, mapping=None, index_=None, weight_=None, valid_index_=None):  # x is a tensor of size [batch_size, num_nodes, num_features]
+    def forward(self, x, index=None, weight=None, valid_index=None, mapping=None, index_=None, weight_=None, valid_index_=None):  # x is a tensor of size [batch_size, num_nodes, num_features]
         'index_, weight_ and valid_index_ denote the respective tensors after convolution (if RB as nonlinearity or attention used)'
         device = x.device
-        index = index.to(device)
-        weight = weight.to(device)
+        if index is not None: index = index.to(device)
+        if weight is not None: weight = weight.to(device)
         # index_, weight_ and valid_index_ for attention module after convolution
         if index_ is not None: index_ = index_.to(device)
         if weight_ is not None: weight_ = weight_.to(device)

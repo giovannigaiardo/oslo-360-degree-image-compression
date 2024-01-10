@@ -1,11 +1,13 @@
 import torch
 import math
 import torch_geometric
+# pyright: reportOptionalSubscript=warning
 
 class SDPAConv (torch.nn.Module):
     r"""Class for implementing Sphere Directional and Position-Aware convolution
     """
-    def __init__(self,  in_channels, out_channels, kernel_size, node_dim=0, bias=True):
+    def __init__(self, in_channels, out_channels, kernel_size, node_dim=0, bias=True, masked:str=''):
+        if masked not in ['', 'full']: raise NotImplementedError("masked convolution either '' or 'full'")
         super(SDPAConv, self).__init__()
 
         assert node_dim >= 0
@@ -24,7 +26,6 @@ class SDPAConv (torch.nn.Module):
 
         self.reset_parameters()
 
-
     def reset_parameters(self):
         # Took it from torch.nn.Conv2d()
         torch.nn.init.kaiming_uniform_(self.weight, a=math.sqrt(5))
@@ -37,10 +38,9 @@ class SDPAConv (torch.nn.Module):
         # torch_geometric.nn.inits.glorot(self.weight)
         # torch_geometric.nn.inits.zeros(self.bias)
 
-
-    def forward(self, x, neighbors_indices, neighbors_weights, valid_index=None):
+    def forward(self, x, neighbors_indices=None, neighbors_weights=None, valid_index=None):
         # in case of 1x1 convolution, the neighbors_indices and neighbors_weights are not needed
-        assert (self.kernel_size-1)==neighbors_weights.size(1) or self.kernel_size==1, "size does not match"
+        assert (self.kernel_size==1) or ((self.kernel_size-1)==neighbors_weights.size(1)), "size does not match"
 
         out = torch.matmul(x, self.weight[0])
 
@@ -53,6 +53,7 @@ class SDPAConv (torch.nn.Module):
             col = k-1
             if valid_index is None:
                 s = torch.mul(neighbors_weights.narrow(dim=1, start=col, length=1), x.index_select(self.node_dim, neighbors_indices[:, col]))   # or I could use neighbors_weights[:,col].view(-1, 1)
+                # TODO check shape error
                 out += torch.matmul(s, self.weight[k])
             else:
                 valid_rows = valid_index[:, col]
