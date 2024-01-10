@@ -66,16 +66,16 @@ class HEALPixNCrop(object):
             self.n = n
         self.mode = mode
 
-        if self.mode is "fixed_shuffle":
+        if self.mode == "fixed_shuffle":
             self.patch_ids = random.sample(range(self.n_divisions), self.n) # Return a n length list of unique elements chosen from range(self.n_divisions)
-        elif self.mode is "fixed_north_to_south_sweep":
+        elif self.mode == "fixed_north_to_south_sweep":
             id_in_ring_scheme = np.linspace(0, self.n_divisions-1, num=self.n, dtype=int)
             self.patch_ids = hp.ring2nest(nside_patch, id_in_ring_scheme)
 
     def __call__(self, sample):
         assert len(sample["features"]) == self.nPix, "size doesn't match with init size"
 
-        if self.mode is "random":
+        if self.mode == "random":
             self.patch_ids = random.sample(range(self.n_divisions), self.n) # Return a n length list of unique elements chosen from range(self.n_divisions)
 
         crops = [[]] * self.n
