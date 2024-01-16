@@ -486,7 +486,7 @@ def main():
     #         print(n)
     # print("=================================")
 
-    if not args.no_scheduler:
+    if not args.no_scheduler and not args.test_data:
         if args.validation_data:  # validation data
             scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=args.scheduler_gamma, patience=args.scheduler_patience, verbose=True, threshold=0.0001)
             scheduler_aux = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer_aux, factor=args.scheduler_gamma, patience=args.scheduler_patience, verbose=True, threshold=0.0001)
@@ -518,10 +518,10 @@ def main():
             list_mean_losses_validation = checkpoint["list_mean_losses_validation"]
             if epoch_delta > 0: list_mean_losses_validation.extend([None] * (epoch_delta))
 
-        if not args.no_scheduler:
+        if not args.no_scheduler and not args.test_data:
             if "scheduler_state_dict" in checkpoint:
                 scheduler.load_state_dict((checkpoint["scheduler_state_dict"]))
-                if args.validation_data:
+                if args.validation_start > 1:
                     assert scheduler.last_epoch == max(0, last_epoch - args.validation_start + 2), "scheduler last epoch should fit to validation_start" # type: ignore
                 else:
                     assert scheduler.last_epoch == last_epoch + 1, "scheduler should have same last epoch" # type: ignore
@@ -529,7 +529,7 @@ def main():
                 scheduler.last_epoch = last_epoch + 1 # type: ignore
             if "scheduler_aux_state_dict" in checkpoint:
                 scheduler_aux.load_state_dict((checkpoint["scheduler_aux_state_dict"]))
-                if args.validation_data:
+                if args.validation_start > 1:
                     assert scheduler_aux.last_epoch == max(0, last_epoch - args.validation_start + 2), "scheduler last epoch should fit to validation_start" # type: ignore
                 else:
                     assert scheduler_aux.last_epoch == last_epoch + 1, "scheduler should have same last epoch" # type: ignore
