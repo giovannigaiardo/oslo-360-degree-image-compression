@@ -404,7 +404,7 @@ parser.add_argument('--no-scheduler', '-ns', action='store_true', help='Disable 
 parser.add_argument('--scheduler-milestones', nargs='+', type=int, default=[30, 130], help=" List of epoch indices for scheduler to adjust learning rate if no validation data is given.")
 parser.add_argument('--scheduler-gamma', type=float, default=np.sqrt(0.1), help='Multiplicative factor of learning rate decay')
 parser.add_argument('--scheduler-patience', type=int, default=10, help='Patience in terms of number of epochs for scheduler ReduceLROnPlateau')
-# TODO parser.add_argument('--validation-start', type=int, default=801, help='first epoch using validation for scheduler ReduceLROnPlateau')
+parser.add_argument('--validation-start', type=int, default=1, help='first epoch using validation for scheduler ReduceLROnPlateau. Allows to start validation after some epochs. Default is 1 (validation from beginning).')
 parser.add_argument('--gpu', '-g', action='store_true', help='enables cuda')
 parser.add_argument('--gpu_id', '-gid', type=int, default=-1, help='select cuda device by index. Default is -1 (cuda).')
 parser.add_argument('--conv', '-c',  type=str, default='SDPAConv', help="Graph convolution method")
@@ -487,7 +487,7 @@ def main():
     #         print(n)
     # print("=================================")
 
-    if not args.no_scheduler:
+    if not args.no_scheduler and not args.test_data:
         if args.validation_data:  # validation data
             scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=args.scheduler_gamma, patience=args.scheduler_patience, verbose=True, threshold=0.0001)
             scheduler_aux = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer_aux, factor=args.scheduler_gamma, patience=args.scheduler_patience, verbose=True, threshold=0.0001)
@@ -519,15 +519,21 @@ def main():
             list_mean_losses_validation = checkpoint["list_mean_losses_validation"]
             if epoch_delta > 0: list_mean_losses_validation.extend([None] * (epoch_delta))
 
-        if not args.no_scheduler:
+        if not args.no_scheduler and not args.test_data:
             if "scheduler_state_dict" in checkpoint:
                 scheduler.load_state_dict((checkpoint["scheduler_state_dict"]))
-                assert scheduler.last_epoch == last_epoch + 1, "scheduler should have same last epoch" # type: ignore
+                if args.validation_start > 1:
+                    assert scheduler.last_epoch == max(0, last_epoch - args.validation_start + 2), "scheduler last epoch should fit to validation_start" # type: ignore
+                else:
+                    assert scheduler.last_epoch == last_epoch + 1, "scheduler should have same last epoch" # type: ignore
             else:
                 scheduler.last_epoch = last_epoch + 1 # type: ignore
             if "scheduler_aux_state_dict" in checkpoint:
                 scheduler_aux.load_state_dict((checkpoint["scheduler_aux_state_dict"]))
-                assert scheduler_aux.last_epoch == last_epoch + 1, "scheduler should have same last epoch" # type: ignore
+                if args.validation_start > 1:
+                    assert scheduler_aux.last_epoch == max(0, last_epoch - args.validation_start + 2), "scheduler last epoch should fit to validation_start" # type: ignore
+                else:
+                    assert scheduler_aux.last_epoch == last_epoch + 1, "scheduler should have same last epoch" # type: ignore
             else:
                 scheduler_aux.last_epoch = last_epoch + 1 # type: ignore
         print("last_epoch loaded=", last_epoch)
@@ -581,26 +587,27 @@ def main():
                 f.write(loss_str + '\n')
 
         if args.validation_data:  # validation data
-            saveVis = (((epoch+1) % args.interval_save_valtest == 0) or ((epoch+1) == args.max_epochs)) and (args.foldername_valtest is not None)
-            valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if saveVis else None
-            loss_validation = test_epoch(validation_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, epoch)
-            list_mean_losses_validation[epoch] = loss_validation
-            loss_str = f"Loss validation: Epoch [{epoch+1:04n}/{args.max_epochs:04n}]: " + ', '.join([f'{k}={v:6.4f}' for k, v in loss_validation.items()])
-            print(loss_str, flush=True)
-            if args.loss_file:
-                with open(os.path.join(args.out_dir, args.loss_file), 'a') as f:
-                    f.write(loss_str + '\n')
-            if not args.no_scheduler:
-                scheduler.step(loss_validation["loss"])
-                scheduler_aux.step(loss_validation["aux_loss"])
+            if (epoch + 1) >= args.validation_start:
+                saveVis = (((epoch+1) % args.interval_save_valtest == 0) or ((epoch+1) == args.max_epochs)) and (args.foldername_valtest is not None)
+                valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if saveVis else None
+                loss_validation = test_epoch(validation_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, epoch)
+                list_mean_losses_validation[epoch] = loss_validation
+                loss_str = f"Loss validation: Epoch [{epoch+1:04n}/{args.max_epochs:04n}]: " + ', '.join([f'{k}={v:6.4f}' for k, v in loss_validation.items()])
+                print(loss_str, flush=True)
+                if args.loss_file:
+                    with open(os.path.join(args.out_dir, args.loss_file), 'a') as f:
+                        f.write(loss_str + '\n')
+                if not args.no_scheduler:
+                    scheduler.step(loss_validation["loss"])
+                    scheduler_aux.step(loss_validation["aux_loss"])
         else:
             if not args.no_scheduler:
                 scheduler.step() # type: ignore
                 scheduler_aux.step() # type: ignore
 
         if (epoch+1) % args.checkpoint_interval == 0:
-            is_best = loss_validation["loss"] < best_loss if args.validation_data else False
-            best_loss = min(loss_validation["loss"], best_loss) if args.validation_data else best_loss
+            is_best = loss_validation["loss"] < best_loss if args.validation_data and ((epoch+1) >= args.validation_start) else False
+            best_loss = min(loss_validation["loss"], best_loss) if args.validation_data and ((epoch+1) >= args.validation_start) else best_loss
             states = {
                 'epoch': epoch,
                 'net_state_dict': net.state_dict(),
