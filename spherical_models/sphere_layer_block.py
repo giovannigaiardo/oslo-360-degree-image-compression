@@ -57,8 +57,9 @@ class SLB_Downsample(torch.nn.Module):
             # n_neighbors = 8
             n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1)
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors+1 if not conv1x1 else 1, bias=bias, node_dim=self.node_dim, mask=mask))
+            # mask only for first convolution
             self.list_conv.extend(torch.nn.ModuleList(
-                [conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors+1 if not conv1x1 else 1, bias=bias, node_dim=self.node_dim, mask=mask) for _ in range(num_conv-1)]))
+                [conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors+1 if not conv1x1 else 1, bias=bias, node_dim=self.node_dim) for _ in range(num_conv-1)]))
         else:
             raise ValueError('Convolution is not defined')
 
@@ -115,11 +116,11 @@ class SLB_Downsample(torch.nn.Module):
         device = x.device
         if index is not None: index = index.to(device)
         if weight is not None: weight = weight.to(device)
+        if valid_index is not None: valid_index = valid_index.to(device)
         # index_, weight_ and valid_index_ for attention module after convolution
         if index_ is not None: index_ = index_.to(device)
         if weight_ is not None: weight_ = weight_.to(device)
         if valid_index_ is not None: valid_index_ = valid_index_.to(device)
-        valid_index = valid_index.to(device) if valid_index is not None else None
         
         if self.attention_pos == 0:
             x = self.attention_module(x, index, weight, valid_index)
