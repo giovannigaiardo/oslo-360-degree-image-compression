@@ -162,8 +162,8 @@ def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, op
         batch_time.update(time.time() - end)
         end = time.time()
 
-        if batch_id % print_freq == 0:
-            progress.display(batch_id)
+        if (batch_id+1) % print_freq == 0:
+            progress.display(batch_id+1)
 
     return {"loss": loss.avg, "aux_loss": aux_loss.avg, "bpp": bpp.avg, "mse":mse.avg}
 
@@ -279,8 +279,8 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
             batch_time.update(time.time() - end)
             end = time.time()
 
-            if (print_freq is not None) and (batch_id % print_freq == 0):
-                progress.display(batch_id)
+            if (print_freq is not None) and ((batch_id+1) % print_freq == 0):
+                progress.display(batch_id+1)
 
             if checkWithActualCompression:
                 for img_id in range(len(input["features"])):
