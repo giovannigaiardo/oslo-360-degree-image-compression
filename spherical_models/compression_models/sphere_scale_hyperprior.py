@@ -84,8 +84,9 @@ class SphereScaleHyperprior(SphereCompressionModel):
         ################## Context Model ##################
         self.context_model = context_model
         if context_model:
+            mask = 'full' if context_model=='full' else 'A'
             self.autoregressive = SLB_Downsample(conv_name, M, M, hop=2, skip_conn_aggr=skip_conn_aggr,
-                                     activation="ReLU", activation_args={"inplace": True}, masked=context_model)
+                                     activation="ReLU", activation_args={"inplace": True}, mask=mask)
             self.combine_ar_hp = torch.nn.Sequential(
                 SLB_Downsample('SDPAConv', 2*M, M+256, hop=1, skip_conn_aggr=skip_conn_aggr,
                                activation="ReLU", activation_args={"inplace": True}, conv1x1=True),

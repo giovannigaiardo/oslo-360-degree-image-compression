@@ -6,8 +6,8 @@ import torch_geometric
 class SDPAConv (torch.nn.Module):
     r"""Class for implementing Sphere Directional and Position-Aware convolution
     """
-    def __init__(self, in_channels, out_channels, kernel_size, node_dim=0, bias=True, masked:str=''):
-        if masked not in ['', 'full']: raise NotImplementedError("masked convolution either '' or 'full'")
+    def __init__(self, in_channels, out_channels, kernel_size, node_dim=0, bias=True, mask:str='full'):
+        if mask not in ['A', 'B', 'full']: raise NotImplementedError("masked convolution either 'A', 'B' or 'full'")
         super(SDPAConv, self).__init__()
 
         assert node_dim >= 0
@@ -18,7 +18,7 @@ class SDPAConv (torch.nn.Module):
         self.kernel_size = kernel_size
 
         self.weight = torch.nn.Parameter(torch.Tensor(kernel_size, in_channels, out_channels))
-
+        self.mask = mask
         if bias:
             self.bias = torch.nn.Parameter(torch.Tensor(out_channels))
         else:
@@ -41,19 +41,23 @@ class SDPAConv (torch.nn.Module):
     def forward(self, x, neighbors_indices=None, neighbors_weights=None, valid_index=None):
         # in case of 1x1 convolution, the neighbors_indices and neighbors_weights are not needed
         assert (self.kernel_size==1) or ((self.kernel_size-1)==neighbors_weights.size(1)), "size does not match"
-
-        out = torch.matmul(x, self.weight[0])
+        if self.mask in ['A', 'B']: # set future neighbors to zero
+            assert (neighbors_indices is not None) and (neighbors_weights is not None), "neighbors_indices and _weights must be provided for masked convolution"
+            neighbors_weights = torch.mul(neighbors_weights, (neighbors_indices < torch.arange(x.size(1), device=neighbors_weights.device).view(-1, 1)))
+        if self.mask != 'A': # current node included in convolution
+            out = torch.matmul(x, self.weight[0])
+        else:
+            out = torch.zeros(x.size(0), x.size(1), self.out_channels, dtype=x.dtype, device=x.device)
 
         # test_out = torch.zeros(x.size(), dtype=x.dtype)
         # for k in range(neighbors_weights.size(1)):
         #     test_out += torch.mul(neighbors_weights.narrow(dim=1, start=k, length=1), x.index_select(self.node_dim, neighbors_indices[:, k]))
         # print("test_out finished")
-
+        
         for k in range(1, self.kernel_size):
             col = k-1
             if valid_index is None:
                 s = torch.mul(neighbors_weights.narrow(dim=1, start=col, length=1), x.index_select(self.node_dim, neighbors_indices[:, col]))   # or I could use neighbors_weights[:,col].view(-1, 1)
-                # TODO check shape error
                 out += torch.matmul(s, self.weight[k])
             else:
                 valid_rows = valid_index[:, col]
@@ -65,3 +69,72 @@ class SDPAConv (torch.nn.Module):
 
         return out
 
+
+def sdpaconv(x, weights:list, biases=None, skip_conn_aggr:str='sum', mask:str='full', neighbors_indices=None, neighbors_weights=None, valid_index=None):
+    r"""SDPA convolution
+
+    Args:
+        x (tensor): input tensor
+        weights (list|tuple): weight tensors in list or tuple, len(weights) = n_hops
+        biases (list|None): bias tensors, len(biases) = n_hops. Default None (no bias)
+        skip_conn_aggr (str): skip connection aggregation method from ['', 'cat', 'max', 'sum'].
+            Default 'sum'.
+        mask (str): mask type from ['A', 'B', 'full']. Default 'full' (no masked convolution).
+            'A': masked convolution with center excluded,
+            'B': masked convolution with center included,
+            'full': no masked convolution.
+        neighbors_indices (tensor|None): neighbor indices. Not needed for 1x1 convolution.
+            Default None.
+        neighbors_weights (tensor|None): neighbor weights. Not needed for 1x1 convolution.
+            Default None.
+        valid_index (tensor|None): bool tensor of valid neighbors. Not needed for 1x1 convolution.
+            Default None.
+    """
+    node_dim = 1
+    kernel_size, num_conv = len(weights[0]), len(weights)
+    # in case of 1x1 convolution, the neighbors_indices and neighbors_weights are not needed
+    assert (kernel_size==1) or ((kernel_size-1)==neighbors_weights.size(1)), "size does not match"
+    if biases is not None: assert len(biases)==len(weights)
+    if mask in ['A', 'B']:
+        assert (neighbors_indices is not None) and (neighbors_weights is not None), "neighbors_indices and _weights must be provided for masked convolution"
+        neighbors_weights = torch.mul(neighbors_weights, (neighbors_indices < torch.arange(x.size(1), device=neighbors_weights.device).view(-1, 1)))
+    if neighbors_indices is not None: neighbors_indices = neighbors_indices.to(x.device)
+    if neighbors_weights is not None: neighbors_weights = neighbors_weights.to(x.device)
+    if valid_index is not None: valid_index = valid_index.to(x.device)
+    
+    xs = []
+    for i in range(num_conv):
+        if mask != 'A':
+            out = torch.matmul(x, weights[i][0])
+        else:
+            out = torch.zeros(x.size(0), x.size(1), weights[i].size(-1), dtype=x.dtype, device=x.device)
+
+        for k in range(1, kernel_size):
+            col = k-1
+            if valid_index is None:
+                s = torch.mul(neighbors_weights.narrow(dim=1, start=col, length=1), x.index_select(node_dim, neighbors_indices[:, col]))
+                out += torch.matmul(s, weights[i][k])
+            else:
+                valid_rows = valid_index[:, col]
+                s = torch.mul(neighbors_weights[valid_rows, col].view(-1, 1), x.index_select(node_dim, neighbors_indices[valid_rows, col]))
+                out[:, valid_rows, :] += torch.matmul(s, weights[i][k])
+
+        if biases is not None: out += biases[i]
+        xs.append(out)
+        
+    out = _sphere_skip_connection(xs, skip_conn_aggr) if num_conv and skip_conn_aggr else xs[-1]
+    return out
+
+def _sphere_skip_connection(xs, mode:str='sum'):
+        r"""Aggregates representations across different layers.
+
+        Args:
+            xs (list or tuple): List containing layer-wise representations.
+            mode (str): Aggregation mode. Can be one of the following: cat, max, sum
+        """
+        assert isinstance(xs, list) or isinstance(xs, tuple)
+        assert mode in ['cat', 'max', 'sum']
+
+        if mode == 'cat': return torch.cat(xs, dim=-1)
+        elif mode == 'max': return torch.stack(xs, dim=-1).max(dim=-1)[0]
+        elif mode == 'sum': return torch.stack(xs, dim=-1).sum(dim=-1)

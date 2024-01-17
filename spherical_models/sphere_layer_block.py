@@ -29,9 +29,9 @@ class SLB_Downsample(torch.nn.Module):
                  pool_size_sqrt:int=1,
                  attention_pos:int=-1,
                  n_rbs:int=3,
-                 masked:str='',
+                 mask:str='full',
                  conv1x1:bool=False):
-        if (conv_name != 'SDPAConv') and (masked not in ['', 'full'] or conv1x1):
+        if (conv_name != 'SDPAConv') and (mask not in ['A', 'B', 'full'] or conv1x1):
             raise NotImplementedError("masked and 1x1 convolution only implemented for SDPAConv")
         super().__init__()
         # 1- Setting convolution
@@ -56,9 +56,9 @@ class SLB_Downsample(torch.nn.Module):
             n_firstHopNeighbors = 8
             # n_neighbors = 8
             n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1)
-            self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors+1 if not conv1x1 else 1, bias=bias, node_dim=self.node_dim, masked=masked))
+            self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors+1 if not conv1x1 else 1, bias=bias, node_dim=self.node_dim, mask=mask))
             self.list_conv.extend(torch.nn.ModuleList(
-                [conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors+1 if not conv1x1 else 1, bias=bias, node_dim=self.node_dim, masked=masked) for _ in range(num_conv-1)]))
+                [conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors+1 if not conv1x1 else 1, bias=bias, node_dim=self.node_dim, mask=mask) for _ in range(num_conv-1)]))
         else:
             raise ValueError('Convolution is not defined')
 
