@@ -434,6 +434,12 @@ def main():
 
     if args.seed is not None:
         seedValue = args.seed
+    elif args.checkpoint_file and os.path.isfile(os.path.join(args.out_dir, 'config.txt')):
+        with open(os.path.join(args.out_dir, 'config.txt'), 'r') as f:
+            config_lines = f.readlines()
+            for line in config_lines:
+                if line.strip().startswith('seedValue'):
+                    seedValue = int(line.split(': ')[1])
     else:
         seedValue = random.randrange(2**32)   # create a seed
     common_pytorch.set_seed(seedValue)
