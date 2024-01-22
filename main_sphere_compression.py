@@ -433,6 +433,7 @@ def main():
         print(f"{key:_<40}: {val}\n")  # check this for all kinds of formatting
     print("=" * 60 + "\n")
 
+    seedValue = random.randrange(2**32)   # create a seed
     if args.seed is not None:
         seedValue = args.seed
     elif args.checkpoint_file and os.path.isfile(os.path.join(args.out_dir, 'config.txt')):
@@ -441,9 +442,8 @@ def main():
             for line in config_lines:
                 if line.strip().startswith('seedValue'):
                     seedValue = int(line.split(': ')[1])
-    else:
-        seedValue = random.randrange(2**32)   # create a seed
     common_pytorch.set_seed(seedValue)
+    
     device_str = 'cpu'
     if args.gpu and torch.cuda.is_available():
         device_str = 'cuda'
