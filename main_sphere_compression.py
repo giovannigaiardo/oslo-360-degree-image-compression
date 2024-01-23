@@ -177,7 +177,7 @@ def compute_actual_bits(compressed_stream):
     total_bits_per_image = torch.sum(torch.stack(list_latent_bits, dim=0), dim=0).detach().cpu().long()
     return total_bits_per_image
 
-def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None, visFolder=None, print_freq=None, epoch=None, checkWithActualCompression=False):
+def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None, visFolder=None, print_freq=None, epoch=None, checkWithActualCompression=False, only_npy=False):
     model.eval()
     device = next(model.parameters()).device
 
@@ -292,18 +292,20 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                 # out_net_test = model(d_test)
                 for img_id in range(len(input["features"])):
                     filename_common = common_utils.extract_filename(input["filename"][img_id])
-                    fileAddress_original = os.path.join(visFolder, filename_common + "_original.png")
-                    if not os.path.isfile(fileAddress_original):  # if original file does not exist
-                        colors_original = input["features"][img_id].detach().cpu().numpy()
-                        hp.visufunc.mollview(bgr2gray(colors_original), fig=1, cmap=plt.cm.gray, nest=True, min=0., max=1., title="Original gray", xsize=1200, cbar=False) # type: ignore
-                        plt.savefig(fileAddress_original, bbox_inches='tight', dpi=300)
-                        plt.close()
+                    if not only_npy:
+                        fileAddress_original = os.path.join(visFolder, filename_common + "_original.png")
+                        if not os.path.isfile(fileAddress_original):  # if original file does not exist
+                            colors_original = input["features"][img_id].detach().cpu().numpy()
+                            hp.visufunc.mollview(bgr2gray(colors_original), fig=1, cmap=plt.cm.gray, nest=True, min=0., max=1., title="Original gray", xsize=1200, cbar=False) # type: ignore
+                            plt.savefig(fileAddress_original, bbox_inches='tight', dpi=300)
+                            plt.close()
 
                     colors_reconstructed = reconstructed_output[img_id].detach().cpu().numpy()
                     filename_reconstructed = filename_common + (f"_epoch_{epoch:03d}" if epoch is not None else "") + "_reconstructed"
-                    # Save in png mollview projection
-                    hp.visufunc.mollview(bgr2gray(colors_reconstructed), fig=2, cmap=plt.cm.gray, nest=True, min=0., max=1., title="Reconstructed gray", xsize=1200, cbar=False) # type: ignore
-                    plt.savefig(os.path.join(visFolder, filename_reconstructed + ".png"), bbox_inches='tight', dpi=300)
+                    if not only_npy:
+                        # Save in png mollview projection
+                        hp.visufunc.mollview(bgr2gray(colors_reconstructed), fig=2, cmap=plt.cm.gray, nest=True, min=0., max=1., title="Reconstructed gray", xsize=1200, cbar=False) # type: ignore
+                        plt.savefig(os.path.join(visFolder, filename_reconstructed + ".png"), bbox_inches='tight', dpi=300)
                     # Save in numpy array
                     np.save(os.path.join(visFolder, filename_reconstructed + ".npy"), np.rint(colors_reconstructed * 255.).astype(np.uint8))
                     plt.close()
@@ -375,6 +377,7 @@ parser.add_argument('--foldername-valtest', type=str, help='Local folder to save
 parser.add_argument('--foldername-plot-gradient', type=str, help='Local folder to save plots of gradients')
 parser.add_argument('--print-freq', default=10, type=int, help='print frequency')
 parser.add_argument('--interval-save-valtest', type=int, default=20, help='Interval to be used for storing data in mollview')
+parser.add_argument('--only-npy-valtest', action='store_true', help='Only store .npy files in foldername-valtest during test/validation phase')
 # Saving config
 parser.add_argument('--checkpoint-interval', type=int, default=10, help='Interval to be used for saving data either for inference or resuming training')
 parser.add_argument('--checkpoint-file', type=str, help='File address to resume training from the previous saved checkpoint')
@@ -557,7 +560,7 @@ def main():
         assert test_dataset.resolution == args.healpix_res, "resolution of test dataset doesn't match with input dataset"
         valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if args.foldername_valtest is not None else None
 
-        loss_test = test_epoch(test_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, checkWithActualCompression=True)
+        loss_test = test_epoch(test_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, checkWithActualCompression=True, only_npy=args.only_npy_valtest)
         print("Loss test:", ', '.join([f'{k}={v:6.4f}' for k, v in loss_test.items()]), flush=True)
         os.makedirs(args.out_dir, exist_ok=True)
         output_fileAddr = os.path.join(args.out_dir, args.filename_test_results+'.npz')
@@ -603,7 +606,7 @@ def main():
             if perform_validation:
                 saveVis = (((epoch+1) % args.interval_save_valtest == 0) or ((epoch+1) == args.max_epochs)) and (args.foldername_valtest is not None)
                 valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if saveVis else None
-                loss_validation = test_epoch(validation_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, epoch)
+                loss_validation = test_epoch(validation_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, epoch, only_npy=args.only_npy_valtest)
                 list_mean_losses_validation[epoch] = loss_validation
                 loss_str = f"Loss validation: Epoch [{epoch+1:04n}/{args.max_epochs:04n}]: " + ', '.join([f'{k}={v:6.4f}' for k, v in loss_validation.items()])
                 print(loss_str, flush=True)
