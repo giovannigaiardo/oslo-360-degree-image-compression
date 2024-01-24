@@ -26,9 +26,10 @@ class SphereFactorizedPrior(SphereCompressionModel):
         M (int): Number of channels in the expansion layers (last layer of the
             encoder and last layer of the hyperprior decoder)
     """
-    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', context_model:str='', **kwargs):
+    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', context_model:str='', arrelu:bool=False, **kwargs):
         super().__init__(entropy_bottleneck_channels=M, **kwargs)
         self.attention = attention
+        self.arrelu = arrelu
         a_pos = 1 if attention else -1
         self.activation = activation
         ####################### g_a #######################
@@ -65,8 +66,12 @@ class SphereFactorizedPrior(SphereCompressionModel):
         self.context_model = context_model
         if context_model:
             mask = 'full' if context_model=='full' else 'A'
-            self.autoregressive = SLB_Downsample(conv_name, M, M, hop=2, skip_conn_aggr=skip_conn_aggr,
-                                     activation=None, mask=mask)
+            if arrelu:
+                self.autoregressive = SLB_Downsample(conv_name, M, M, hop=2, skip_conn_aggr=skip_conn_aggr,
+                                     activation="ReLU", activation_args={"inplace": True}, mask=mask)
+            else: # default
+                self.autoregressive = SLB_Downsample(conv_name, M, M, hop=2, skip_conn_aggr=skip_conn_aggr,
+                                     activation=(None), mask=mask)
             # TODO: check if needed
             # self.combine_ar_hp = torch.nn.Sequential(
             #     SLB_Downsample('SDPAConv', 2*M, M+256, hop=1, skip_conn_aggr=skip_conn_aggr,
@@ -229,7 +234,8 @@ class SphereFactorizedPrior(SphereCompressionModel):
             # only keep current node
             xs[0] = xs[0][:, 0:1, :]
             ctx_p = skipconn(xs) if skipconn is not None else xs[-1]
-
+            if self.arrelu:
+                ctx_p = torch.nn.functional.relu(ctx_p)
             # 1x1 conv for the entropy parameters prediction network, so
             # we only keep the elements in the "center"
             # scales_hat = self.combine_ar_hp(torch.cat((p, ctx_p), dim=-1))
@@ -323,7 +329,8 @@ class SphereFactorizedPrior(SphereCompressionModel):
             # only keep current node
             xs[0] = xs[0][:, 0:1, :]
             ctx_p = skipconn(xs) if skipconn is not None else xs[-1]
-            
+            if self.arrelu:
+                ctx_p = torch.nn.functional.relu(ctx_p)
             # 1x1 conv for the entropy parameters prediction network, so
             # we only keep the elements in the "center"
             # p = params[:, n:n+1, :]
