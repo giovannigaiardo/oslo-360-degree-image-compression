@@ -274,7 +274,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
                     "models (the entropy coder is run sequentially on CPU).",
                     stacklevel=2,
                 )
-            y_hat = torch.zeros(len(strings), shape, self.M, dtype=torch.float, device=next_device)
+            y_hat = torch.zeros(len(strings[0]), shape, self.M, dtype=torch.float, device=next_device)
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[0]))
             for i, y_string in enumerate(strings[0]):
                 self._decompress_ar(
