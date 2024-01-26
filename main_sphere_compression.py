@@ -516,6 +516,7 @@ def main():
     criterion = RateDistortionLoss(lmbda=args.lmbda)
 
     last_epoch = -1
+    best_loss = 1e10
     if args.checkpoint_file:  # load from previous checkpoint
         print("Loading", args.checkpoint_file)
         checkpoint = torch.load(args.checkpoint_file, map_location=device)
@@ -534,6 +535,9 @@ def main():
         if "list_mean_losses_validation" in checkpoint:
             list_mean_losses_validation = checkpoint["list_mean_losses_validation"]
             if epoch_delta > 0: list_mean_losses_validation.extend([None] * (epoch_delta))
+        
+        if "best_loss" in checkpoint:
+            best_loss = checkpoint["best_loss"]
 
         if not args.no_scheduler and not args.test_data:
             if "scheduler_state_dict" in checkpoint:
@@ -587,7 +591,7 @@ def main():
     plotGradFolder = os.path.join(args.out_dir, args.foldername_plot_gradient) if args.foldername_plot_gradient is not None else None
     if plotGradFolder:
         os.makedirs(plotGradFolder, exist_ok=True)
-    best_loss = 1e10
+
     for epoch in range(last_epoch + 1, args.max_epochs): # epoch=0...max_epochs-1, printing and checkpoint saving in 1...max_epochs
         loss_train = train_epoch(train_dataloader, struct_loader, net, criterion, optimizer, optimizer_aux, args.patch_res_train, args.n_patch_per_sample, args.print_freq, epoch, args.clip_max_norm, plotGradFolder)
 
@@ -633,6 +637,7 @@ def main():
                 'optimizer_aux_state_dict': optimizer_aux.state_dict(),
                 "list_mean_losses": list_mean_losses,
                 "list_mean_losses_validation": list_mean_losses_validation,
+                "best_loss": best_loss,
             }
             if not args.no_scheduler:
                 states["scheduler_state_dict"] = scheduler.state_dict()
@@ -649,6 +654,7 @@ def main():
         'optimizer_aux_state_dict': optimizer_aux.state_dict(),
         "list_mean_losses": list_mean_losses,
         "list_mean_losses_validation": list_mean_losses_validation,
+        "best_loss": best_loss,
     }
     if not args.no_scheduler:
         states["scheduler_state_dict"] = scheduler.state_dict()
