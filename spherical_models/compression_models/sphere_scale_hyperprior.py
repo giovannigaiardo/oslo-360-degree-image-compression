@@ -177,6 +177,10 @@ class SphereScaleHyperprior(SphereCompressionModel):
             phi_sp = self.autoregressive(y_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
             scales_hat = self.combine_ar_hp(torch.cat([scales_hat, phi_sp], dim=-1))
             # TODO meanHyperprior: scales_hat, means_hat = scales_hat.chunk(2, -1)
+            # print("applying context model")
+            # print("scales_hat.mean()=", scales_hat.mean(), "y_hat.mean()=", y_hat.mean())
+            # print("scales_hat.max()=", scales_hat.max(), "scales_hat.min()=", scales_hat.min())
+            # print("y_hat.max()=", y_hat.max(), "y_hat.min()=", y_hat.min())
         y_hat, y_likelihoods = self.gaussian_conditional(y if not skip_quant else y_hat, scales_hat, skip_quant=skip_quant)
         ########### apply g_s ###########
         x_hat = y_hat

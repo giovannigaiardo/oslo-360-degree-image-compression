@@ -115,6 +115,10 @@ class SphereFactorizedPrior(SphereCompressionModel):
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[0]))
             phi_sp = self.autoregressive(y_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
             y_hat, y_likelihoods = self.gaussian_conditional(y_hat, phi_sp, skip_quant=bool(self.context_model))
+            # print("applying context model")
+            # print("phi_sp.mean()=", phi_sp.mean(), "y_hat.mean()=", y_hat.mean())
+            # print("phi_sp.max()=", phi_sp.max(), "phi_sp.min()=", phi_sp.min())
+            # print("y_hat.max()=", y_hat.max(), "y_hat.min()=", y_hat.min())
         else:
             y_hat, y_likelihoods = self.entropy_bottleneck(y)
         ########### apply g_s ###########
