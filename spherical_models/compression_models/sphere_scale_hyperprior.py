@@ -26,10 +26,11 @@ class SphereScaleHyperprior(SphereCompressionModel):
         M (int): Number of channels in the expansion layers (last layer of the
             encoder and last layer of the hyperprior decoder)
     """
-    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', context_model:str='', arrelu:bool=False, **kwargs):
+    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', context_model:str='', arrelu:bool=False, arabs:bool=False, **kwargs):
         super().__init__(entropy_bottleneck_channels=N, **kwargs)
         self.attention = attention
         self.arrelu = arrelu
+        self.arabs = arabs
         a_pos = 1 if attention else -1
         self.activation = activation
         ####################### g_a #######################
@@ -172,7 +173,7 @@ class SphereScaleHyperprior(SphereCompressionModel):
         
         skip_quant = bool(self.context_model)
         if skip_quant: # take quantization out of self.gaussian_conditional.forward()
-            y_hat = self.gaussian_conditional.quantize(y, 'noise' if self.gaussian_conditional.training else 'dequantize', means=None) # TODO add mean if needed
+            y_hat = self.gaussian_conditional.quantize(torch.abs(y) if self.arabs else y, 'noise' if self.gaussian_conditional.training else 'dequantize', means=None) # TODO add mean if needed
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[0]))
             phi_sp = self.autoregressive(y_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
             scales_hat = self.combine_ar_hp(torch.cat([scales_hat, phi_sp], dim=-1))
@@ -291,8 +292,9 @@ class SphereScaleHyperprior(SphereCompressionModel):
             neighbors_weights_masked = torch.mul(neighbors_weights, (neighbors_indices < n))
             # buffer for SDPA conv, should only be calculated at current node n
             xs = [torch.zeros(y_hat.size(0), n_neighbors+1 if i==0 else 1, convs[i].weight.size(-1), dtype=y_hat.dtype, device=y_hat.device) for i in range(len(convs))]
+            y_hat_in = torch.abs(y_hat) if self.arabs else y_hat
             for k, k_ind in enumerate([n]+neighbors_indices[n].tolist()): # iteration over current node and its neighbors
-                y_neighbors = torch.mul(neighbors_weights_masked[k_ind].view(1,-1,1), y_hat[:, neighbors_indices[k_ind].tolist(), :])
+                y_neighbors = torch.mul(neighbors_weights_masked[k_ind].view(1,-1,1), y_hat_in[:, neighbors_indices[k_ind].tolist(), :])
                 xs[0][:, k, :] = torch.matmul(y_neighbors.flatten(1,2), convs[0].weight.data[1:].flatten(0,1))
             if convs[0].bias is not None:
                 xs[0] += convs[0].bias.data
@@ -395,8 +397,9 @@ class SphereScaleHyperprior(SphereCompressionModel):
         # Warning: this is slow due to the auto-regressive nature of the decoding
         for n in range(n_nodes):
             xs = [torch.zeros(y_hat.size(0), n_neighbors+1 if i==0 else 1, convs[i].weight.size(-1), dtype=y_hat.dtype, device=y_hat.device) for i in range(len(convs))]
+            y_hat_in = torch.abs(y_hat) if self.arabs else y_hat
             for k, k_ind in enumerate([n]+neighbors_indices[n].tolist()): # iteration over current node and its neighbors
-                y_neighbors = torch.mul(neighbors_weights[k_ind].view(1,-1,1), y_hat[:, neighbors_indices[k_ind].tolist(), :])
+                y_neighbors = torch.mul(neighbors_weights[k_ind].view(1,-1,1), y_hat_in[:, neighbors_indices[k_ind].tolist(), :])
                 xs[0][:, k, :] = torch.matmul(y_neighbors.flatten(1,2), convs[0].weight.data[1:].flatten(0,1))
             if convs[0].bias is not None:
                 xs[0] += convs[0].bias.data
