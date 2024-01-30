@@ -359,7 +359,7 @@ def get_model_name(string_name):
     return result
 
 quality_cfgs = {
-    **dict.fromkeys(['SphereFactorizedPrior', 'SphereScaleHyperprior'],{    # FactorizedPrior and ScaleHyperprior have same parameters
+    **dict.fromkeys(['SphereFactorizedPrior', 'SphereScaleHyperprior', 'SphereMeanScaleHyperprior'],{    # all models have same parameters
                                                                         1: (128, 192),
                                                                         2: (128, 192),
                                                                         3: (128, 192),
@@ -398,7 +398,7 @@ parser.add_argument("--patch-res-train", "-prt", type=int, default=8, help="Reso
 parser.add_argument("--patch-res-valtest", "-prvt", type=int, default=8, help="Resolution of the healpix patches (Negative value means no patching). For example, a value equal to 8 means patches of size 2^(8) x 2^(8) = 256x256 (as explained in Balle's paper.")
 parser.add_argument("--n-patch-per-sample", "-np", type=int, default=1, help="Number of patches taken from each sample each time.")
 # Architecture config
-parser.add_argument('--model', '-m', default='SphereScaleHyperprior', type=str, choices=['SphereFactorizedPrior','SphereScaleHyperprior'], help='Model name to choose')
+parser.add_argument('--model', '-m', default='SphereScaleHyperprior', type=str, choices=['SphereFactorizedPrior','SphereScaleHyperprior','SphereMeanScaleHyperprior'], help='Model name to choose')
 parser.add_argument('--attention', '-at', action='store_true', help='use additional attention modules in the En- and Decoder')
 parser.add_argument('--nonlinearity', '-nl', default='GDN', type=str, choices=['GDN', 'RB'], help='Nonlinearity used in the En- and Decoder between convoutions. GDN: Generalized Divisive Normalization, RB: 3 Residual Blocks')
 parser.add_argument('--context-model', '-cm', default='', type=str, choices=['', 'checkerboard', 'autoregressive', 'full'], help="Context model to use. Empty string is no context model. 'full' is not causal (no masked convolution) and thus just for reference.")
