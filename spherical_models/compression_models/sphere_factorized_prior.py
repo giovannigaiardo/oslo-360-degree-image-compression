@@ -6,6 +6,7 @@ from spherical_models import SphereGaussianConditional
 from compressai.models.utils import update_registered_buffers
 from compressai.ans import BufferedRansEncoder, RansDecoder
 from spherical_models import SLB_Downsample, SLB_Upsample
+from spherical_models.sdpa_conv import conv_hop_2_node_n
 import numpy as np
 # pyright: reportGeneralTypeIssues=warning
 # From Balle's tensorflow compression examples
@@ -209,29 +210,21 @@ class SphereFactorizedPrior(SphereCompressionModel):
         symbols_list = []
         indexes_list = []
 
-        n_nodes, n_neighbors = y_hat.size(1), neighbors_indices.size(1)
-        convs = self.autoregressive.list_conv
+        n_nodes = y_hat.size(1)
+        weights = [conv.weight for conv in self.autoregressive.list_conv]
+        bias = [conv.bias for conv in self.autoregressive.list_conv]
         # causal mask for convolution
         for n in range(n_nodes):
-            neighbors_weights_masked = torch.mul(neighbors_weights, (neighbors_indices < n))
-            # buffer for SDPA conv, should only be calculated at current node n
-            xs = [torch.zeros(y_hat.size(0), n_neighbors+1 if i==0 else 1, convs[i].weight.size(-1), dtype=y_hat.dtype, device=y_hat.device) for i in range(len(convs))]
-            y_hat_in = torch.abs(y_hat) if self.arabs else y_hat
-            for k, k_ind in enumerate([n]+neighbors_indices[n].tolist()): # iteration over current node and its neighbors
-                # if k_ind > n: continue # TODO try without this line
-                y_neighbors = torch.mul(neighbors_weights_masked[k_ind].view(1,-1,1), y_hat_in[:, neighbors_indices[k_ind].tolist(), :])
-                xs[0][:, k, :] = torch.matmul(y_neighbors.flatten(1,2), convs[0].weight.data[1:].flatten(0,1))
-            if convs[0].bias is not None:
-                xs[0] += convs[0].bias.data
-            # compute second convolution at current node
-            xs[1][:, 0, :] = torch.matmul(xs[0][:, 0, :], convs[1].weight.data[0])
-            s = torch.mul(neighbors_weights[n].view(1,-1,1), xs[0][:, 1:, :])
-            xs[1][:, 0, :] = torch.matmul(s.flatten(1,2), convs[1].weight.data[1:].flatten(0,1))
-            if convs[1].bias is not None:
-                xs[1] += convs[1].bias.data
-            # only keep current node
-            xs[0] = xs[0][:, 0:1, :]
-            ctx_p = skipconn(xs) if skipconn is not None else xs[-1]
+            ctx_p = conv_hop_2_node_n(
+                torch.abs(y_hat) if self.arabs else y_hat,
+                weights,
+                bias,
+                n,
+                neighbors_indices,
+                neighbors_weights,
+                skipconn,
+                masked=True,
+            )
             if self.arrelu:
                 ctx_p = torch.nn.functional.relu(ctx_p)
             scales_hat = ctx_p.squeeze(1)
@@ -306,27 +299,21 @@ class SphereFactorizedPrior(SphereCompressionModel):
         decoder = RansDecoder()
         decoder.set_stream(y_string)
         
-        n_nodes, n_neighbors = y_hat.size(1), neighbors_indices.size(1)
-        convs = self.autoregressive.list_conv
+        n_nodes = y_hat.size(1)
+        weights = [conv.weight for conv in self.autoregressive.list_conv]
+        bias = [conv.bias for conv in self.autoregressive.list_conv]
         # Warning: this is slow due to the auto-regressive nature of the decoding
         for n in range(n_nodes):
-            xs = [torch.zeros(y_hat.size(0), n_neighbors+1 if i==0 else 1, convs[i].weight.size(-1), dtype=y_hat.dtype, device=y_hat.device) for i in range(len(convs))]
-            y_hat_in = torch.abs(y_hat) if self.arabs else y_hat
-            for k, k_ind in enumerate([n]+neighbors_indices[n].tolist()): # iteration over current node and its neighbors
-                # if k_ind > n: continue
-                y_neighbors = torch.mul(neighbors_weights[k_ind].view(1,-1,1), y_hat_in[:, neighbors_indices[k_ind].tolist(), :])
-                xs[0][:, k, :] = torch.matmul(y_neighbors.flatten(1,2), convs[0].weight.data[1:].flatten(0,1))
-            if convs[0].bias is not None:
-                xs[0] += convs[0].bias.data
-            # compute second convolution at current node
-            xs[1][:, 0, :] = torch.matmul(xs[0][:, 0, :], convs[1].weight.data[0])
-            s = torch.mul(neighbors_weights[n].view(1,-1,1), xs[0][:, 1:, :])
-            xs[1][:, 0, :] = torch.matmul(s.flatten(1,2), convs[1].weight.data[1:].flatten(0,1))
-            if convs[1].bias is not None:
-                xs[1] += convs[1].bias.data
-            # only keep current node
-            xs[0] = xs[0][:, 0:1, :]
-            ctx_p = skipconn(xs) if skipconn is not None else xs[-1]
+            ctx_p = conv_hop_2_node_n(
+                torch.abs(y_hat) if self.arabs else y_hat,
+                weights,
+                bias,
+                n,
+                neighbors_indices,
+                neighbors_weights,
+                skipconn,
+                masked=False,
+            )
             if self.arrelu:
                 ctx_p = torch.nn.functional.relu(ctx_p)
             # TODO for mean: scales_hat, means_hat = ctx_p.chunk(2, 1)

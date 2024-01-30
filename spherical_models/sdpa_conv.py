@@ -125,6 +125,33 @@ def sdpaconv(x, weights:list, biases=None, skip_conn_aggr:str='sum', mask:str='f
     out = _sphere_skip_connection(xs, skip_conn_aggr) if num_conv and skip_conn_aggr else xs[-1]
     return out
 
+def conv_hop_2_node_n(x, weights:list, bias:list, n, neighbors_indices, neighbors_weights, skipconn, masked=False):
+    'calculate the 2-hop convolution only at node n'
+    n_neighbors = neighbors_indices.size(1)
+    if masked:
+        neighbors_weights_in = torch.mul(neighbors_weights, (neighbors_indices < n))
+    else:
+        neighbors_weights_in = neighbors_weights
+    # buffer for SDPA conv, should only be calculated at current node n
+    xs = [torch.zeros(x.size(0), n_neighbors+1 if i==0 else 1, weights[i].size(-1), dtype=x.dtype, device=x.device) for i in range(len(weights))]
+    for k, k_ind in enumerate([n]+neighbors_indices[n].tolist()): # iteration over current node and its neighbors
+        y_neighbors = torch.mul(neighbors_weights_in[k_ind].view(1,-1,1), x[:, neighbors_indices[k_ind].tolist(), :])
+        xs[0][:, k, :] = torch.matmul(y_neighbors.flatten(1,2), weights[0].data[1:].flatten(0,1))
+        if k_ind < n:
+            xs[0][:, k, :] += torch.matmul(x[:, k_ind, :], weights[0].data[0])
+    if bias[0] is not None:
+        xs[0] += bias[0].data
+    # compute second convolution at current node
+    xs[1][:, 0, :] = torch.matmul(xs[0][:, 0, :], weights[1].data[0])
+    s = torch.mul(neighbors_weights[n].view(1,-1,1), xs[0][:, 1:, :])
+    xs[1][:, 0, :] += torch.matmul(s.flatten(1,2), weights[1].data[1:].flatten(0,1))
+    if bias[1] is not None:
+        xs[1] += bias[1].data
+    # only keep current node
+    xs[0] = xs[0][:, 0:1, :]
+    out = skipconn(xs) if skipconn is not None else xs[-1]
+    return out
+
 def _sphere_skip_connection(xs, mode:str='sum'):
         r"""Aggregates representations across different layers.
 
