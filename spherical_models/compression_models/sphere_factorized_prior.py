@@ -72,14 +72,6 @@ class SphereFactorizedPrior(SphereCompressionModel):
             else: # default
                 self.autoregressive = SLB_Downsample(conv_name, M, M, hop=2, skip_conn_aggr=skip_conn_aggr,
                                      activation=(None), mask=mask)
-            # TODO: check if needed
-            # self.combine_ar_hp = torch.nn.Sequential(
-            #     SLB_Downsample('SDPAConv', 2*M, M+256, hop=1, skip_conn_aggr=skip_conn_aggr,
-            #                    activation="ReLU", activation_args={"inplace": True}, conv1x1=True),
-            #     SLB_Downsample('SDPAConv', M+256, M+128, hop=1, skip_conn_aggr=skip_conn_aggr,
-            #                    activation="ReLU", activation_args={"inplace": True}, conv1x1=True),
-            #     SLB_Downsample('SDPAConv', M+128, M, hop=1, skip_conn_aggr=skip_conn_aggr, conv1x1=True)
-            # )
             self.gaussian_conditional = SphereGaussianConditional(None)
         ###################################################
         self.N = int(N)
@@ -122,8 +114,6 @@ class SphereFactorizedPrior(SphereCompressionModel):
             y_hat = self.gaussian_conditional.quantize(y, 'noise' if self.gaussian_conditional.training else 'dequantize', means=None) # TODO add mean if needed
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[0]))
             phi_sp = self.autoregressive(y_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
-            # scales_hat = self.combine_ar_hp(torch.cat([scales_hat, phi_sp], dim=-1))
-            # TODO meanHyperprior: scales_hat, means_hat = scales_hat.chunk(2, -1)
             y_hat, y_likelihoods = self.gaussian_conditional(y_hat, phi_sp, skip_quant=bool(self.context_model))
         else:
             y_hat, y_likelihoods = self.entropy_bottleneck(y)
@@ -238,9 +228,6 @@ class SphereFactorizedPrior(SphereCompressionModel):
             ctx_p = skipconn(xs) if skipconn is not None else xs[-1]
             if self.arrelu:
                 ctx_p = torch.nn.functional.relu(ctx_p)
-            # 1x1 conv for the entropy parameters prediction network, so
-            # we only keep the elements in the "center"
-            # scales_hat = self.combine_ar_hp(torch.cat((p, ctx_p), dim=-1))
             scales_hat = ctx_p.squeeze(1)
             # TODO for means: scales_hat, means_hat = gaussian_params.chunk(2, 1)
 
@@ -335,11 +322,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
             ctx_p = skipconn(xs) if skipconn is not None else xs[-1]
             if self.arrelu:
                 ctx_p = torch.nn.functional.relu(ctx_p)
-            # 1x1 conv for the entropy parameters prediction network, so
-            # we only keep the elements in the "center"
-            # p = params[:, n:n+1, :]
-            # scales_hat = self.combine_ar_hp(torch.cat((p, ctx_p), dim=-1))
-            # TODO for mean: scales_hat, means_hat = gaussian_params.chunk(2, 1)
+            # TODO for mean: scales_hat, means_hat = ctx_p.chunk(2, 1)
 
             indexes = self.gaussian_conditional.build_indexes(ctx_p)
             rv = decoder.decode_stream(
