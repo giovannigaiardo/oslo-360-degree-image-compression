@@ -171,14 +171,13 @@ class SphereScaleHyperprior(SphereCompressionModel):
         # print("scales_hat.mean()=", scales_hat.mean(), "z_hat.mean()=", z_hat.mean())
         # print("scales_hat.max()=", scales_hat.max(), "scales_hat.min()=", scales_hat.min())
         # print("z_hat.max()=", z_hat.max(), "z_hat.min()=", z_hat.min())
-        
+        ###### apply context model ######
         skip_quant = bool(self.context_model)
         if skip_quant: # take quantization out of self.gaussian_conditional.forward()
-            y_hat = self.gaussian_conditional.quantize(torch.abs(y) if self.arabs else y, 'noise' if self.gaussian_conditional.training else 'dequantize', means=None) # TODO add mean if needed
+            y_hat = self.gaussian_conditional.quantize(torch.abs(y) if self.arabs else y, 'noise' if self.gaussian_conditional.training else 'dequantize', means=None)
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[0]))
             phi_sp = self.autoregressive(y_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
             scales_hat = self.combine_ar_hp(torch.cat([scales_hat, phi_sp], dim=-1))
-            # TODO meanHyperprior: scales_hat, means_hat = scales_hat.chunk(2, -1)
             # print("applying context model")
             # print("scales_hat.mean()=", scales_hat.mean(), "y_hat.mean()=", y_hat.mean())
             # print("scales_hat.max()=", scales_hat.max(), "scales_hat.min()=", scales_hat.min())
@@ -308,12 +307,11 @@ class SphereScaleHyperprior(SphereCompressionModel):
             p = params[:, n:n+1, :]
             scales_hat = self.combine_ar_hp(torch.cat((p, ctx_p), dim=-1))
             scales_hat = scales_hat.squeeze(1)
-            # TODO for means: scales_hat, means_hat = gaussian_params.chunk(2, 1)
 
             indexes = self.gaussian_conditional.build_indexes(scales_hat)
 
-            y_q = self.gaussian_conditional.quantize(y_hat[:, n, :], "symbols") # TODO if means: , means_hat)
-            y_hat[:, n, :] = y_q # TODO if means: + means_hat
+            y_q = self.gaussian_conditional.quantize(y_hat[:, n, :], "symbols")
+            y_hat[:, n, :] = y_q
 
             symbols_list.extend(y_q.squeeze().tolist())
             indexes_list.extend(indexes.squeeze().tolist())
@@ -407,7 +405,6 @@ class SphereScaleHyperprior(SphereCompressionModel):
             # we only keep the elements in the "center"
             p = params[:, n:n+1, :]
             scales_hat = self.combine_ar_hp(torch.cat((p, ctx_p), dim=-1))
-            # TODO for mean: scales_hat, means_hat = gaussian_params.chunk(2, 1)
 
             indexes = self.gaussian_conditional.build_indexes(scales_hat)
             rv = decoder.decode_stream(
@@ -417,7 +414,7 @@ class SphereScaleHyperprior(SphereCompressionModel):
                 offsets,
             )
             rv = torch.Tensor(rv).reshape(1, 1, -1)
-            rv = self.gaussian_conditional.dequantize(rv) # TODO add mean: , means_hat)
+            rv = self.gaussian_conditional.dequantize(rv)
             y_hat[:, n:n+1, :] = rv
 
 
