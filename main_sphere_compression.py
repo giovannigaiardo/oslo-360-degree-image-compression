@@ -539,6 +539,7 @@ def main():
         
         if "best_loss" in checkpoint:
             best_loss = checkpoint["best_loss"]
+            print("best_loss loaded=", best_loss)
 
         if not args.no_scheduler and not args.test_data:
             if "scheduler_state_dict" in checkpoint:
