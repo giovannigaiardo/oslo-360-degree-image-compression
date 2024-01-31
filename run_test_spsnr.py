@@ -15,6 +15,7 @@ def script_args_from_model(model_key:str):
         script_args['context-model'] = 'autoregressive'
         if 'no_relu' not in model_key: script_args['autoregressive-relu'] = ''
         if '_abs_' in model_key: script_args['autoregressive-abs'] = ''
+        if '_arhops_' in model_key: script_args['autoregressive-hops'] = int(model_key.split('_arhops_')[1][0])
     return script_args
 
 def get_test_dir_suff(data:str, checkpoint:str):
