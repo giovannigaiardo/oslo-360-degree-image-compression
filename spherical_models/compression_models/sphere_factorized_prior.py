@@ -6,7 +6,7 @@ from spherical_models import SphereGaussianConditional
 from compressai.models.utils import update_registered_buffers
 from compressai.ans import BufferedRansEncoder, RansDecoder
 from spherical_models import SLB_Downsample, SLB_Upsample
-from spherical_models.sdpa_conv import conv_hop_2_node_n
+from spherical_models.sdpa_conv import sdpaconv_node_n
 import numpy as np
 # pyright: reportGeneralTypeIssues=warning
 # From Balle's tensorflow compression examples
@@ -27,11 +27,12 @@ class SphereFactorizedPrior(SphereCompressionModel):
         M (int): Number of channels in the expansion layers (last layer of the
             encoder and last layer of the hyperprior decoder)
     """
-    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', context_model:str='', arrelu:bool=False, arabs:bool=False, **kwargs):
+    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', context_model:str='', arrelu:bool=False, arabs:bool=False, arhops:int=2, **kwargs):
         super().__init__(entropy_bottleneck_channels=M, **kwargs)
         self.attention = attention
         self.arrelu = arrelu
         self.arabs = arabs
+        self.arhops = arhops
         a_pos = 1 if attention else -1
         self.activation = activation
         ####################### g_a #######################
@@ -69,10 +70,10 @@ class SphereFactorizedPrior(SphereCompressionModel):
         if context_model:
             mask = 'full' if context_model=='full' else 'A'
             if arrelu:
-                self.autoregressive = SLB_Downsample(conv_name, M, M, hop=2, skip_conn_aggr=skip_conn_aggr,
+                self.autoregressive = SLB_Downsample(conv_name, M, M, hop=arhops, skip_conn_aggr=skip_conn_aggr,
                                      activation="ReLU", activation_args={"inplace": True}, mask=mask)
             else: # default
-                self.autoregressive = SLB_Downsample(conv_name, M, M, hop=2, skip_conn_aggr=skip_conn_aggr,
+                self.autoregressive = SLB_Downsample(conv_name, M, M, hop=arhops, skip_conn_aggr=skip_conn_aggr,
                                      activation=(None), mask=mask)
             self.gaussian_conditional = SphereGaussianConditional(None)
         ###################################################
@@ -202,7 +203,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
         return {"strings": [y_strings], "shape": y.size()[1]}
 
     def _compress_ar(self, y_hat, neighbors_indices, neighbors_weights, skipconn):
-        assert len(self.autoregressive.list_conv) == 2, "only 2-hop convolution supported"
+        assert len(self.autoregressive.list_conv) in [1,2], "only 1 or 2-hop convolution supported for autoregressive context model"
         neighbors_indices = neighbors_indices.to(y_hat.device)
         neighbors_weights = neighbors_weights.to(y_hat.device)
 
@@ -215,8 +216,9 @@ class SphereFactorizedPrior(SphereCompressionModel):
         bias = [conv.bias for conv in self.autoregressive.list_conv]
         # causal mask for convolution
         for n in range(n_nodes):
-            ctx_p = conv_hop_2_node_n(
+            ctx_p = sdpaconv_node_n(
                 torch.abs(y_hat) if self.arabs else y_hat,
+                self.arhops,
                 weights,
                 bias,
                 n,
@@ -304,8 +306,9 @@ class SphereFactorizedPrior(SphereCompressionModel):
         bias = [conv.bias for conv in self.autoregressive.list_conv]
         # Warning: this is slow due to the auto-regressive nature of the decoding
         for n in range(n_nodes):
-            ctx_p = conv_hop_2_node_n(
+            ctx_p = sdpaconv_node_n(
                 torch.abs(y_hat) if self.arabs else y_hat,
+                self.arhops,
                 weights,
                 bias,
                 n,

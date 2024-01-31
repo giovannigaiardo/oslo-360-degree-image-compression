@@ -3,7 +3,7 @@ import torch
 from spherical_models.compression_models import SphereScaleHyperprior
 from compressai.ans import BufferedRansEncoder, RansDecoder
 from spherical_models import SLB_Downsample, SLB_Upsample
-from spherical_models.sdpa_conv import conv_hop_2_node_n
+from spherical_models.sdpa_conv import sdpaconv_node_n
 import numpy as np
 # pyright: reportGeneralTypeIssues=warning
 
@@ -15,11 +15,11 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         N (int): Number of channels
         M (int): Number of channels in the expansion layers (last layer of the encoder)
     """
-    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', context_model:str='', arrelu:bool=False, arabs:bool=False, **kwargs):
+    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', context_model:str='', arrelu:bool=False, arabs:bool=False, arhops:int=2, **kwargs):
         if arabs:
             warnings.warn("arabs=True (input abs values to context model) is not recommended for SphereMeanScaleHyperprior, setting it to False")
             arabs = False
-        super().__init__(N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention, activation, context_model, arrelu, arabs, **kwargs)
+        super().__init__(N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention, activation, context_model, arrelu, arabs, arhops, **kwargs)
         ####################### h_s #######################
         self.h_s = torch.nn.ModuleList()
         self.h_s.append(SLB_Upsample(conv_name, N, M, hop=2, skip_conn_aggr=skip_conn_aggr,
@@ -35,10 +35,10 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         if context_model:
             mask = 'full' if context_model=='full' else 'A'
             if arrelu:
-                self.autoregressive = SLB_Downsample(conv_name, M, M*2, hop=2, skip_conn_aggr=skip_conn_aggr,
+                self.autoregressive = SLB_Downsample(conv_name, M, M*2, hop=arhops, skip_conn_aggr=skip_conn_aggr,
                                      activation="ReLU", activation_args={"inplace": True}, mask=mask)
             else: # default
-                self.autoregressive = SLB_Downsample(conv_name, M, M*2, hop=2, skip_conn_aggr=skip_conn_aggr,
+                self.autoregressive = SLB_Downsample(conv_name, M, M*2, hop=arhops, skip_conn_aggr=skip_conn_aggr,
                                      activation=None, mask=mask)
             self.combine_ar_hp = torch.nn.Sequential(
                 SLB_Downsample('SDPAConv', M*12//3, M*10//3, hop=1, skip_conn_aggr=skip_conn_aggr,
@@ -177,7 +177,7 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         return {"strings": [y_strings, z_strings], "shape": z.size()[1]}
 
     def _compress_ar(self, y_hat, params, neighbors_indices, neighbors_weights, skipconn):
-        assert len(self.autoregressive.list_conv) == 2, "only 2-hop convolution supported"
+        assert len(self.autoregressive.list_conv) in [1,2], "only 1 or 2-hop convolution supported for autoregressive context model"
         neighbors_indices = neighbors_indices.to(y_hat.device)
         neighbors_weights = neighbors_weights.to(y_hat.device)
         
@@ -193,8 +193,9 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         weights = [conv.weight for conv in self.autoregressive.list_conv]
         bias = [conv.bias for conv in self.autoregressive.list_conv]
         for n in range(n_nodes):
-            ctx_p = conv_hop_2_node_n(
+            ctx_p = sdpaconv_node_n(
                 y_hat,
+                self.arhops,
                 weights,
                 bias,
                 n,
@@ -295,8 +296,9 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         bias = [conv.bias for conv in self.autoregressive.list_conv]
         # Warning: this is slow due to the auto-regressive nature of the decoding
         for n in range(n_nodes):
-            ctx_p = conv_hop_2_node_n(
+            ctx_p = sdpaconv_node_n(
                 y_hat,
+                self.arhops,
                 weights,
                 bias,
                 n,
