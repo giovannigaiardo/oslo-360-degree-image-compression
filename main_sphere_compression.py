@@ -16,6 +16,7 @@ import dataset
 import utils.common_function as common_utils
 import utils.pytorch as common_pytorch
 import utils.healpix as hp_utils
+import utils.weight_transfer as wt_utils
 import healpy as hp
 import time
 from datetime import datetime
@@ -427,6 +428,7 @@ parser.add_argument("--weight-type", '-w', type=str, default='identity', help="W
 parser.add_argument("--sdpa-normalization", '-sn', type=str, default='non', help="normalization method for sdpa convolutions")
 # Weight Transfer
 parser.add_argument("--weight-transfer", '-wt', action='store_true', help='Transfer weights from model pretrained on plain images')
+parser.add_argument("--foldername-pretrained", type=str, default='./pretrained', help='Local folder to save pretrained model')
 
 def main():
     print('='*40+f' {datetime.now().strftime("%d-%m-%Y %H:%M:%S")} '+'='*40)
@@ -517,7 +519,15 @@ def main():
 
     last_epoch = -1
     best_loss = 1e10
-    if args.checkpoint_file:  # load from previous checkpoint
+    if args.weight_transfer: # load from pretrained CompressAI model
+        fp_pretrained = wt_utils.download_pretrained_model(model_name, args.lmbda, args.quality, args.foldername_pretrained)
+        print("Loading", fp_pretrained)
+        pretrained = torch.load(fp_pretrained, map_location=device)
+        pretrained = wt_utils.transform_state_dict(pretrained)
+        net.load_state_dict(pretrained)
+        net.update(force=True)  # update the model CDFs parameters.
+        net.to(device)
+    elif args.checkpoint_file:  # load from previous checkpoint
         print("Loading", args.checkpoint_file)
         checkpoint = torch.load(args.checkpoint_file, map_location=device)
         last_epoch = checkpoint["epoch"]
@@ -559,6 +569,7 @@ def main():
         print("last_epoch loaded=", last_epoch)
 
     if args.test_data:  # test phase. Note: this should be after args.checkpoint_file to load the latest model
+        if not args.checkpoint_file: net.update(force=True)  # update the model CDFs parameters.
         transform = torchvision.transforms.Compose([dataset.ToTensor(to_range_minusOne_to_plusOne=False)])
         test_dataset = dataset.HealpixDataset(args.test_data, transform=transform)
         test_dataloader = torch.utils.data.DataLoader(test_dataset, batch_size=args.batch_size_valtest, shuffle=False, num_workers=args.dataloader_num_workers)
