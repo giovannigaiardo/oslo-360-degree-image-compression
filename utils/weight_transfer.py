@@ -76,10 +76,11 @@ def transform_state_dict(state_dict:dict):
                     else: # 5x5 weights for second conv
                         ch_out, ch_in = value.shape[:2]
                         new_weights = torch.zeros(ch_out, ch_out, 3, 3, device=value.device, dtype=value.dtype)
-                        for y in range(3):
-                            for x in range(3):
-                                value_crop = value[:,:min(ch_in, ch_out),y:y+3,x:x+3]
-                                new_weights[:,:min(ch_in, ch_out),y,x] = value_crop.mean((-2,-1))
+                        for c in range(ch_out):
+                            for y in range(3):
+                                for x in range(3):
+                                    value_crop = value[c,:,y:y+3,x:x+3].mean(1)
+                                    new_weights[c,c,y,x] = value_crop.mean((-2,-1))
                         new_state_dict[new_key] = rearange_weights(new_weights)
                 elif param=='weight': # 3x3 conv only rearange weights
                     new_state_dict[new_key] = rearange_weights(value)
