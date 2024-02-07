@@ -1,6 +1,6 @@
 import torch
 from torch_geometric import nn as torch_g_nn
-from spherical_models import SDPAConv, SphereSkipConnection, SpherePixelShuffle, SphereGDN
+from spherical_models import SDPAConv, SDPAConvTranspose, SphereSkipConnection, SpherePixelShuffle, SphereGDN
 from utils import common_function as util_common
 from utils import healpix as hp_utils
 # pyright: reportGeneralTypeIssues=warning
@@ -197,10 +197,11 @@ class SLB_Upsample(torch.nn.Module):
         self.node_dim = 1
 
         # 1- Setting up upsampling
+        self.unpool_func = unpool_func
         self.unpool_size_sqrt = unpool_size_sqrt
         self.unpool_size = unpool_size_sqrt * unpool_size_sqrt
         assert ((self.unpool_size == 1) and (unpool_func is None)) or ((self.unpool_size > 1) and (unpool_func is not None)), "unpool_func and unpool_size must match."
-        if (unpool_func is None) or (self.unpool_size == 1):
+        if (unpool_func in [None, 'SDPAConvTranspose']) or (self.unpool_size == 1):
             self.register_parameter('unpool', None)
         elif unpool_func in ['nearest', 'linear', 'bilinear', 'bicubic', 'trilinear']:
             self.unpool = getattr(torch.nn, "Upsample")(scale_factor=(self.unpool_size, 1), mode=unpool_func)
@@ -226,12 +227,19 @@ class SLB_Upsample(torch.nn.Module):
             conv = getattr(torch_g_nn, conv_name)
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, aggr='mean', bias=bias, node_dim=self.node_dim))
             self.list_conv.extend(torch.nn.ModuleList([conv(in_channels=out_channels, out_channels=out_channels, aggr='mean', bias=bias, node_dim=self.node_dim) for _ in range(num_conv - 1)]))  # Maybe later not all of them has aggr as argument
-        elif conv_name == "SDPAConv":
+        elif conv_name == "SDPAConv" and unpool_func != "SDPAConvTranspose":
             conv = SDPAConv
             n_firstHopNeighbors = 8
             n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1)
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors + 1, bias=bias, node_dim=self.node_dim))
             self.list_conv.extend(torch.nn.ModuleList([conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors + 1, bias=bias, node_dim=self.node_dim) for _ in range(num_conv - 1)]))
+        elif unpool_func == "SDPAConvTranspose":
+            conv = SDPAConvTranspose
+            n_firstHopNeighbors = 8
+            n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1)
+            # only upscale for first conv
+            self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors+1, upscale_factor=self.unpool_size, node_dim=self.node_dim, bias=bias))
+            self.list_conv.extend(torch.nn.ModuleList([conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors+1, upscale_factor=1, node_dim=self.node_dim, bias=bias) for _ in range(num_conv - 1)]))
         else:
             raise ValueError('Convolution is not defined')
 
@@ -293,8 +301,10 @@ class SLB_Upsample(torch.nn.Module):
         
         xs = []
         for conv in self.list_conv:
-            if conv.__class__.__name__ == "SDPAConv":
+            if conv.__class__.__name__ in "SDPAConv":
                 x = conv(x, neighbors_indices=index, neighbors_weights=weight, valid_index=valid_index)
+            elif self.unpool_func == "SDPAConvTranspose":
+                x = conv(x, index_, weight_, valid_index_)
             else:
                 x = conv(x, edge_index=index, edge_weight=weight)
             xs += [x]
@@ -322,7 +332,7 @@ class SLB_Upsample(torch.nn.Module):
         r"""
         Show the offset of the healpix resolution of struct data for the "input of the conv".
         For example, if we use Upsampling, since first the upsampling is applied and then convolution, for unpool_size_sqrt=2
-        it returns 1 because conv is appliad on upsampled data.
+        it returns 1 because conv is applied on upsampled data.
         For pixel shuffling, since pixel shuffling is applied after convolution, the function return 0 no matter of unpool_size_sqrt
 
         Returns
@@ -345,8 +355,8 @@ class SLB_Upsample(torch.nn.Module):
         -------
         Integer that shows the offset resolution for the convolution of
         """
-        if self.unpool is None:
-                    return 0
+        if (self.unpool is None) and (self.unpool_func != "SDPAConvTranspose"):
+            return 0
         # Otherwise the unpooling is Upsampling
         return hp_utils.healpix_getResolutionUpsampled(0, self.unpool_size_sqrt)
 

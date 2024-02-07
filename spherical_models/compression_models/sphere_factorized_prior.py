@@ -96,7 +96,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
         x_hat = y_hat
         for i in range(len(self.g_s)):
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[i]))
-            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)): # for attention after convolution
+            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)) or (self.g_s[i].unpool_func=="SDPAConvTranspose"): # for attention/RB module after convolution or transposed conv
                 conv_res_ = type(data_res)(np.add(data_res, self._g_s_offset[i+1] if i<(len(self.g_s)-1) else self._g_a_offset[0]))
                 index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
             else:
@@ -144,7 +144,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
         x_hat = y_hat
         for i in range(len(self.g_s)):
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[i]))
-            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)):
+            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)) or (self.g_s[i].unpool_func=="SDPAConvTranspose"):
                 conv_res_ = type(data_res)(np.add(data_res, self._g_s_offset[i+1] if i<(len(self.g_s)-1) else self._g_a_offset[0]))
                 index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
             else:

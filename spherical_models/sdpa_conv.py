@@ -64,3 +64,34 @@ class SDPAConv (torch.nn.Module):
 
         return out
 
+
+class SDPAConvTranspose (SDPAConv):
+    r"""Class for implementing Sphere Directional and Position-Aware transposed convolution
+    """
+    def __init__(self,  in_channels, out_channels, kernel_size, upscale_factor, node_dim=0, bias=True):
+        super().__init__(in_channels, out_channels, kernel_size, node_dim, bias)
+        self.upscale_factor = upscale_factor
+        self.weight = torch.nn.Parameter(torch.Tensor(kernel_size, in_channels, out_channels))
+        self.reset_parameters()
+
+    def forward(self, x, neighbors_indices, neighbors_weights, valid_index=None):
+        # in case of 1x1 convolution, the neighbors_indices and neighbors_weights are not needed
+        assert (self.kernel_size-1)==neighbors_weights.size(1) or self.kernel_size==1, "size does not match"
+        assert x.size(self.node_dim)*self.upscale_factor==neighbors_weights.size(0), "neighbor structure should match output resolution"
+        out = torch.zeros(x.size(0), x.size(self.node_dim)*self.upscale_factor, self.out_channels, dtype=x.dtype, device=x.device)
+        out[:,::self.upscale_factor,:] += torch.matmul(x, self.weight[0])
+        for k in range(1, self.kernel_size):
+            col = k-1
+            if valid_index is None:
+                w_masked = torch.mul(neighbors_weights[::self.upscale_factor,col,None,None], self.weight[k]).unsqueeze(0) # shape: (1, nodes_in, in_channels, out_channels)
+                y = torch.mul(x.unsqueeze(-1), w_masked).sum(-2) # shape: (batch, nodes_in, out_channels)
+                out.index_add_(1, neighbors_indices[::self.upscale_factor,col], y)
+            else:
+                valid_rows = valid_index[::self.upscale_factor,col]
+                w_masked = torch.mul(neighbors_weights[valid_rows,col,None,None], self.weight[k]).unsqueeze(0)
+                y = torch.mul(x[:,valid_rows,:,None], w_masked).sum(-2)
+                out.index_add_(1, neighbors_indices[valid_rows,col], y)
+        if self.bias is not None:
+            out += self.bias
+
+        return out

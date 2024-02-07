@@ -125,7 +125,7 @@ class SphereScaleHyperprior(SphereCompressionModel):
         y = x
         for i in range(len(self.g_a)):
             conv_res = type(data_res)(np.add(data_res, self._g_a_offset[i]))
-            if (self.activation.upper()=='RB') or (self.attention and (self.g_a[i].attention_pos > 0)): # for attention after convolution or RBs as nonlinearity
+            if (self.activation.upper()=='RB') or (self.attention and (self.g_a[i].attention_pos > 0)): # for attention/RB module after convolution or transposed conv
                 conv_res_ = type(data_res)(np.add(data_res, self._g_a_offset[i+1] if i<(len(self.g_a)-1) else self._g_s_offset[0]))
                 index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
             else:
@@ -151,7 +151,13 @@ class SphereScaleHyperprior(SphereCompressionModel):
         scales_hat = z_hat
         for i in range(len(self.h_s)):
             conv_res = type(data_res)(np.add(data_res, self._h_s_offset[i]))
-            scales_hat = self.h_s[i](scales_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
+            if self.h_s[i].unpool_func == "SDPAConvTranspose":
+                conv_res_ = type(data_res)(np.add(data_res, self._h_s_offset[i+1] if i<(len(self.h_s)-1) else self._h_a_offset[0]))
+                index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
+            else:
+                index_, weight_, valid_index_ = None, None, None
+            scales_hat = self.h_s[i](scales_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None,
+                index_=index_, weight_=weight_, valid_index_=valid_index_)
 
         # print("applying h_s")
         # print("scales_hat.mean()=", scales_hat.mean(), "z_hat.mean()=", z_hat.mean())
@@ -163,7 +169,7 @@ class SphereScaleHyperprior(SphereCompressionModel):
         x_hat = y_hat
         for i in range(len(self.g_s)):
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[i]))
-            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)): # for attention after convolution
+            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)) or (self.g_s[i].unpool_func=="SDPAConvTranspose"):
                 conv_res_ = type(data_res)(np.add(data_res, self._g_s_offset[i+1] if i<(len(self.g_s)-1) else self._g_a_offset[0]))
                 index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
             else:
@@ -227,7 +233,13 @@ class SphereScaleHyperprior(SphereCompressionModel):
         scales_hat = z_hat
         for i in range(len(self.h_s)):
             conv_res = type(data_res)(np.add(data_res, self._h_s_offset[i]))
-            scales_hat = self.h_s[i](scales_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
+            if self.h_s[i].unpool_func == "SDPAConvTranspose":
+                conv_res_ = type(data_res)(np.add(data_res, self._h_s_offset[i+1] if i<(len(self.h_s)-1) else self._h_a_offset[0]))
+                index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
+            else:
+                index_, weight_, valid_index_ = None, None, None
+            scales_hat = self.h_s[i](scales_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None,
+                index_=index_, weight_=weight_, valid_index_=valid_index_)
 
         indexes = self.gaussian_conditional.build_indexes(scales_hat)
         y_strings = self.gaussian_conditional.compress(y, indexes)
@@ -242,7 +254,13 @@ class SphereScaleHyperprior(SphereCompressionModel):
         scales_hat = z_hat
         for i in range(len(self.h_s)):
             conv_res = type(data_res)(np.add(data_res, self._h_s_offset[i]))
-            scales_hat = self.h_s[i](scales_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
+            if self.h_s[i].unpool_func == "SDPAConvTranspose":
+                conv_res_ = type(data_res)(np.add(data_res, self._h_s_offset[i+1] if i<(len(self.h_s)-1) else self._h_a_offset[0]))
+                index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
+            else:
+                index_, weight_, valid_index_ = None, None, None
+            scales_hat = self.h_s[i](scales_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None,
+                index_=index_, weight_=weight_, valid_index_=valid_index_)
 
         indexes = self.gaussian_conditional.build_indexes(scales_hat)
         y_hat = self.gaussian_conditional.decompress(strings[0], indexes)
@@ -251,7 +269,7 @@ class SphereScaleHyperprior(SphereCompressionModel):
         x_hat = y_hat
         for i in range(len(self.g_s)):
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[i]))
-            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)):
+            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)) or (self.g_s[i].unpool_func=="SDPAConvTranspose"):
                 conv_res_ = type(data_res)(np.add(data_res, self._g_s_offset[i+1] if i<(len(self.g_s)-1) else self._g_a_offset[0]))
                 index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
             else:
