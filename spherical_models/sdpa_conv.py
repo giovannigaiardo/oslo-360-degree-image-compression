@@ -80,17 +80,20 @@ class SDPAConvTranspose (SDPAConv):
         assert x.size(self.node_dim)*self.upscale_factor==neighbors_weights.size(0), "neighbor structure should match output resolution"
         out = torch.zeros(x.size(0), x.size(self.node_dim)*self.upscale_factor, self.out_channels, dtype=x.dtype, device=x.device)
         out[:,::self.upscale_factor,:] += torch.matmul(x, self.weight[0])
+        
         for k in range(1, self.kernel_size):
             col = k-1
+            # neighbor structure corresponding to input resolution
+            nb_indices_in = neighbors_indices[::self.upscale_factor,col] # output indices at input resolution pixels
+            nb_weights_in = neighbors_weights[::self.upscale_factor,col]
             if valid_index is None:
-                w_masked = torch.mul(neighbors_weights[::self.upscale_factor,col,None,None], self.weight[k]).unsqueeze(0) # shape: (1, nodes_in, in_channels, out_channels)
-                y = torch.mul(x.unsqueeze(-1), w_masked).sum(-2) # shape: (batch, nodes_in, out_channels)
-                out.index_add_(1, neighbors_indices[::self.upscale_factor,col], y)
+                s = torch.mul(nb_weights_in[:,None], x)
+                # invalid neighbors will be multiplied by 0 and added to 0th pixel
+                out.index_add_(1, nb_indices_in, torch.matmul(s, self.weight[k]))
             else:
                 valid_rows = valid_index[::self.upscale_factor,col]
-                w_masked = torch.mul(neighbors_weights[valid_rows,col,None,None], self.weight[k]).unsqueeze(0)
-                y = torch.mul(x[:,valid_rows,:,None], w_masked).sum(-2)
-                out.index_add_(1, neighbors_indices[valid_rows,col], y)
+                s = torch.mul(nb_weights_in[valid_rows,None], x.index_select(self.node_dim, torch.arange(x.size(self.node_dim))[valid_rows]))
+                out.index_add_(1, nb_indices_in[valid_rows], torch.matmul(s, self.weight[k]))
         if self.bias is not None:
             out += self.bias
 
