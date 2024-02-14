@@ -519,15 +519,8 @@ def main():
 
     last_epoch = -1
     best_loss = 1e10
-    if args.weight_transfer: # load from pretrained CompressAI model
-        fp_pretrained = wt_utils.download_pretrained_model(model_name, args.lmbda, args.quality, args.foldername_pretrained)
-        print("Loading", fp_pretrained)
-        pretrained = torch.load(fp_pretrained, map_location=device)
-        pretrained = wt_utils.transform_state_dict(pretrained)
-        net.load_state_dict(pretrained)
-        net.update(force=True)  # update the model CDFs parameters.
-        net.to(device)
-    elif args.checkpoint_file:  # load from previous checkpoint
+
+    if args.checkpoint_file:  # load from previous checkpoint
         print("Loading", args.checkpoint_file)
         checkpoint = torch.load(args.checkpoint_file, map_location=device)
         last_epoch = checkpoint["epoch"]
@@ -567,6 +560,15 @@ def main():
             else:
                 scheduler_aux.last_epoch = last_epoch + 1 # type: ignore
         print("last_epoch loaded=", last_epoch)
+        
+    elif args.weight_transfer: # load from pretrained CompressAI model
+        fp_pretrained = wt_utils.download_pretrained_model(model_name, args.lmbda, args.quality, args.foldername_pretrained)
+        print("Loading", fp_pretrained)
+        pretrained = torch.load(fp_pretrained, map_location=device)
+        pretrained = wt_utils.transform_state_dict(pretrained)
+        net.load_state_dict(pretrained)
+        net.update(force=True)  # update the model CDFs parameters.
+        net.to(device)
 
     if args.test_data:  # test phase. Note: this should be after args.checkpoint_file to load the latest model
         if not args.checkpoint_file: net.update(force=True)  # update the model CDFs parameters.
