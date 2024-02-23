@@ -27,12 +27,13 @@ class SphereFactorizedPrior(SphereCompressionModel):
         M (int): Number of channels in the expansion layers (last layer of the
             encoder and last layer of the hyperprior decoder)
     """
-    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', single_conv:bool=False, context_model:str='', arrelu:bool=False, arabs:bool=False, arhops:int=2, **kwargs):
+    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', single_conv:bool=False, context_model:str='', arrelu:bool=False, arabs:bool=False, arhops:int=2, ar_single_conv:bool=True, **kwargs):
         super().__init__(entropy_bottleneck_channels=M, **kwargs)
         self.attention = attention
         self.arrelu = arrelu
         self.arabs = arabs
         self.arhops = arhops
+        self.ar_single_conv = ar_single_conv
         a_pos = 1 if attention else -1
         self.activation = activation
         ####################### g_a #######################
@@ -70,10 +71,10 @@ class SphereFactorizedPrior(SphereCompressionModel):
         if context_model:
             mask = 'full' if context_model=='full' else 'A'
             if arrelu:
-                self.autoregressive = SLB_Downsample(conv_name, M, M, hop=arhops, skip_conn_aggr=skip_conn_aggr,
+                self.autoregressive = SLB_Downsample(conv_name, M, M, hop=arhops, single_conv=ar_single_conv, skip_conn_aggr=skip_conn_aggr,
                                      activation="ReLU", activation_args={"inplace": True}, mask=mask)
             else: # default
-                self.autoregressive = SLB_Downsample(conv_name, M, M, hop=arhops, skip_conn_aggr=skip_conn_aggr,
+                self.autoregressive = SLB_Downsample(conv_name, M, M, hop=arhops, single_conv=ar_single_conv, skip_conn_aggr=skip_conn_aggr,
                                      activation=(None), mask=mask)
             self.gaussian_conditional = SphereGaussianConditional(None)
         ###################################################
@@ -224,6 +225,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
                 n,
                 neighbors_indices,
                 neighbors_weights,
+                self.ar_single_conv,
                 skipconn,
                 masked=True,
             )
@@ -314,6 +316,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
                 n,
                 neighbors_indices,
                 neighbors_weights,
+                self.ar_single_conv,
                 skipconn,
                 masked=False,
             )

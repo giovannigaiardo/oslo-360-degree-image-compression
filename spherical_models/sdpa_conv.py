@@ -1,5 +1,6 @@
 import torch
 import math
+from utils import common_function as util_common
 import torch_geometric
 # pyright: reportOptionalSubscript=warning
 
@@ -131,25 +132,33 @@ def sdpaconv(x, weights:list, biases=None, skip_conn_aggr:str='sum', mask:str='f
     out = _sphere_skip_connection(xs, skip_conn_aggr) if num_conv and skip_conn_aggr else xs[-1]
     return out
 
-def sdpaconv_node_n(x, hops:int, weights:list, bias:list, n, neighbors_indices, neighbors_weights, skipconn=None, masked=False):
-    'calculate the 2-hop convolution only at node n'
-    if hops not in [1, 2]: raise NotImplementedError("Number of hops must be 1 or 2")
-    assert len(weights)==hops, "number of weights must match number of hops"
-    if bias is not None: assert len(bias)==hops, "number of biases must match number of hops"
+def sdpaconv_node_n(x, hops:int, weights:list, bias:list, n, neighbors_indices, neighbors_weights, single_conv:bool, skipconn=None, masked=False):
+    'calculate SDPA convolution only at node n'
+    if single_conv:
+        n_conv = 1
+    else:
+        if hops not in [1, 2]: raise NotImplementedError("Number of hops must be 1 or 2 for sequential convolution")
+        n_conv = hops
+    assert len(weights)==n_conv, "number of weights must match number of convolutions"
+    if bias is not None: assert len(bias)==n_conv, "number of biases must match number of convolutions"
+    n_firstHopNeighbors = 8
+    n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=hops if single_conv else 1)
+    assert n_neighbors <= neighbors_indices.size(1), "neighborhood to small"
+    neighbors_indices = neighbors_indices[:, :n_neighbors]
+    neighbors_weights = neighbors_weights[:, :n_neighbors]
     
-    n_neighbors = neighbors_indices.size(1)
     if masked:
         neighbors_weights_in = torch.mul(neighbors_weights, (neighbors_indices < n))
     else:
         neighbors_weights_in = neighbors_weights
     # buffer for SDPA conv, should only be calculated at current node n
-    if hops == 1:
-        xs = [torch.zeros(x.size(0), 1, weights[0].size(-1), dtype=x.dtype, device=x.device)]
+    if n_conv == 1:
+        xs = [torch.zeros(x.size(0), 1, weights[0].size(-1), dtype=x.dtype, device=x.device)] # shape: [(batch, 1, out_channels)]
     else:
-        xs = [torch.zeros(x.size(0), n_neighbors+1 if i==0 else 1, weights[i].size(-1), dtype=x.dtype, device=x.device) for i in range(len(weights))]
+        xs = [torch.zeros(x.size(0), n_neighbors+1 if i==0 else 1, weights[i].size(-1), dtype=x.dtype, device=x.device) for i in range(len(weights))] # shape: [(batch, n_neighbors+1, out_channels), (batch, 1, out_channels)]
     
     calc_indices = [n]
-    if hops==2: calc_indices += neighbors_indices[n].tolist()
+    if n_conv==2: calc_indices += neighbors_indices[n].tolist()
     for k, k_ind in enumerate(calc_indices): # iteration over current node and its neighbors
         cur_neighbors = torch.mul(neighbors_weights_in[k_ind].view(1,-1,1), x[:, neighbors_indices[k_ind].tolist(), :])
         xs[0][:, k, :] = torch.matmul(cur_neighbors.flatten(1,2), weights[0].data[1:].flatten(0,1))
@@ -158,7 +167,7 @@ def sdpaconv_node_n(x, hops:int, weights:list, bias:list, n, neighbors_indices, 
     if bias[0] is not None:
         xs[0] += bias[0].data
     
-    if hops == 2: # compute second convolution at current node
+    if n_conv == 2: # compute second convolution at current node
         xs[1][:, 0, :] = torch.matmul(xs[0][:, 0, :], weights[1].data[0])
         s = torch.mul(neighbors_weights[n].view(1,-1,1), xs[0][:, 1:, :])
         xs[1][:, 0, :] += torch.matmul(s.flatten(1,2), weights[1].data[1:].flatten(0,1))
@@ -167,7 +176,7 @@ def sdpaconv_node_n(x, hops:int, weights:list, bias:list, n, neighbors_indices, 
         # only keep current node
         xs[0] = xs[0][:, 0:1, :]
     
-    out = skipconn(xs) if (hops==2) and (skipconn is not None) else xs[-1]
+    out = skipconn(xs) if (n_conv==2) and (skipconn is not None) else xs[-1]
     return out
 
 def _sphere_skip_connection(xs, mode:str='sum'):
