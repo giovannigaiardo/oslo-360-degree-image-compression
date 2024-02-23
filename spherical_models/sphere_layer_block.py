@@ -28,12 +28,14 @@ class SLB_Downsample(torch.nn.Module):
                  pool_func:str=None,
                  pool_size_sqrt:int=1,
                  attention_pos:int=-1,
-                 n_rbs:int=3):
+                 n_rbs:int=3,
+                 single_conv:bool=False):
         super().__init__()
         # 1- Setting convolution
         self.node_dim = 1
         self.list_conv = torch.nn.ModuleList()
         num_conv = hop if conv_name in ["GraphConv", "SDPAConv"] else 1
+        if single_conv: num_conv = 1
         if skip_conn_aggr=='cat':
             out_channels //= num_conv
 
@@ -50,8 +52,7 @@ class SLB_Downsample(torch.nn.Module):
         elif conv_name == "SDPAConv":
             conv = SDPAConv
             n_firstHopNeighbors = 8
-            # n_neighbors = 8
-            n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1)
+            n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1 if not single_conv else hop)
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors + 1, bias=bias, node_dim=self.node_dim))
             self.list_conv.extend(torch.nn.ModuleList([conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors + 1, bias=bias, node_dim=self.node_dim) for _ in range(num_conv - 1)]))
         else:
@@ -192,7 +193,8 @@ class SLB_Upsample(torch.nn.Module):
                  unpool_func:str=None,
                  unpool_size_sqrt:int=1,
                  attention_pos:int=-1,
-                 n_rbs:int=3,):
+                 n_rbs:int=3,
+                 single_conv:bool=False):
         super().__init__()
         self.node_dim = 1
 
@@ -213,6 +215,7 @@ class SLB_Upsample(torch.nn.Module):
         # 2- Setting convolution
         self.list_conv = torch.nn.ModuleList()
         num_conv = hop if conv_name in ["GraphConv", "SDPAConv"] else 1
+        if single_conv: num_conv = 1
         if skip_conn_aggr == 'cat':
             out_channels //= num_conv
 
@@ -229,7 +232,7 @@ class SLB_Upsample(torch.nn.Module):
         elif conv_name == "SDPAConv":
             conv = SDPAConv
             n_firstHopNeighbors = 8
-            n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1)
+            n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1 if not single_conv else hop)
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors + 1, bias=bias, node_dim=self.node_dim))
             self.list_conv.extend(torch.nn.ModuleList([conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors + 1, bias=bias, node_dim=self.node_dim) for _ in range(num_conv - 1)]))
         else:

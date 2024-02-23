@@ -90,7 +90,7 @@ class RateDistortionLoss(torch.nn.Module):
         return out
 
 
-def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, optimizer_aux, patch_res, n_patch_per_sample, print_freq, epoch, clip_max_norm, folder_plot_grad):
+def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, optimizer_aux, patch_res, n_patch_per_sample, print_freq, epoch, clip_max_norm, folder_plot_grad, single_conv:bool=False):
     model.train()
     device = next(model.parameters()).device
     batch_time = common_utils.AverageMeter('Batch processing time', ':6.3f')
@@ -126,7 +126,7 @@ def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, op
             dict_weight = dict()
             for r in list_res:
                 if struct_loader.__class__.__name__ == "HealpixSdpaStructLoader":
-                    dict_index[r], dict_weight[r], _, _, _ = struct_loader.getStruct(sampling_res=r if noPatching else r[0], num_hops=1, patch_res=None if noPatching else r[1], patch_id=patch_id)
+                    dict_index[r], dict_weight[r], _, _, _ = struct_loader.getStruct(sampling_res=r if noPatching else r[0], num_hops=2 if single_conv else 1, patch_res=None if noPatching else r[1], patch_id=patch_id)
                 else:
                     dict_index[r], dict_weight[r], _, _ = struct_loader.getGraph(sampling_res=r if noPatching else r[0], patch_res=None if noPatching else r[1], num_hops=0, patch_id=patch_id)
 
@@ -177,7 +177,7 @@ def compute_actual_bits(compressed_stream):
     total_bits_per_image = torch.sum(torch.stack(list_latent_bits, dim=0), dim=0).detach().cpu().long()
     return total_bits_per_image
 
-def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None, visFolder=None, print_freq=None, epoch=None, checkWithActualCompression=False, only_npy=False):
+def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None, visFolder=None, print_freq=None, epoch=None, checkWithActualCompression=False, only_npy=False, single_conv:bool=False):
     model.eval()
     device = next(model.parameters()).device
 
@@ -222,9 +222,9 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                 for r in list_res:
                     if struct_loader.__class__.__name__ == "HealpixSdpaStructLoader":
                         if noPatching:
-                            dict_index[r], dict_weight[r], _ = struct_loader.getStruct(sampling_res=r, num_hops=1, patch_res=None, patch_id=patch_id)
+                            dict_index[r], dict_weight[r], _ = struct_loader.getStruct(sampling_res=r, num_hops=2 if single_conv else 1, patch_res=None, patch_id=patch_id)
                         else:
-                            dict_index[r], dict_weight[r], _, _, _ = struct_loader.getStruct(sampling_res=r[0], num_hops=1, patch_res=r[1], patch_id=patch_id)
+                            dict_index[r], dict_weight[r], _, _, _ = struct_loader.getStruct(sampling_res=r[0], num_hops=2 if single_conv else 1, patch_res=r[1], patch_id=patch_id)
                     else:
                         if noPatching:
                             dict_index[r], dict_weight[r] = struct_loader.getGraph(sampling_res=r, patch_res=None, num_hops=0, patch_id=patch_id)
@@ -417,6 +417,7 @@ parser.add_argument('--gpu', '-g', action='store_true', help='enables cuda')
 parser.add_argument('--gpu_id', '-gid', type=int, default=-1, help='select cuda device by index. Default is -1 (cuda).')
 parser.add_argument('--conv', '-c',  type=str, default='SDPAConv', help="Graph convolution method")
 parser.add_argument('--skip-connection-aggregation', '-sc',  type=str, default='sum', help="Mode for jumping knowledge")
+parser.add_argument('--single-conv',  action='store_true', help="Use only one convolution for SDPAConv")
 parser.add_argument('--pool-func', '-pf', type=str, default="stride", help="Pooling function.")
 parser.add_argument('--unpool-func', '-upf', type=str, default="pixel_shuffle", help="Unpooling function.")
 # HealPix
@@ -465,9 +466,9 @@ def main():
     model = getattr(spherical_models, model_name)
     if args.skip_connection_aggregation == "cat": # To have almost the same number of parameters as sum or max aggregation
         N, M = quality_cfgs[model_name][args.quality]
-        net = model(2*N, M, args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func, args.attention, args.nonlinearity).to(device)
+        net = model(2*N, M, args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func, args.attention, args.nonlinearity, args.single_conv).to(device)
     else:
-        net = model(*quality_cfgs[model_name][args.quality], args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func, args.attention, args.nonlinearity).to(device)
+        net = model(*quality_cfgs[model_name][args.quality], args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func, args.attention, args.nonlinearity, args.single_conv).to(device)
 
     # Use list of tuples instead of dict to be able to later check the elements are unique and there is no intersection
     parameters = [(n, p) for n, p in net.named_parameters() if not n.endswith(".quantiles")]
@@ -564,7 +565,7 @@ def main():
         assert test_dataset.resolution == args.healpix_res, "resolution of test dataset doesn't match with input dataset"
         valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if args.foldername_valtest is not None else None
 
-        loss_test = test_epoch(test_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, checkWithActualCompression=True, only_npy=args.only_npy_valtest)
+        loss_test = test_epoch(test_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, checkWithActualCompression=True, only_npy=args.only_npy_valtest, single_conv=args.single_conv)
         print("Loss test:", ', '.join([f'{k}={v:6.4f}' for k, v in loss_test.items()]), flush=True)
         os.makedirs(args.out_dir, exist_ok=True)
         output_fileAddr = os.path.join(args.out_dir, args.filename_test_results+'.npz')
@@ -592,7 +593,7 @@ def main():
         os.makedirs(plotGradFolder, exist_ok=True)
     perform_validation = False
     for epoch in range(last_epoch + 1, args.max_epochs): # epoch=0...max_epochs-1, printing and checkpoint saving in 1...max_epochs
-        loss_train = train_epoch(train_dataloader, struct_loader, net, criterion, optimizer, optimizer_aux, args.patch_res_train, args.n_patch_per_sample, args.print_freq, epoch, args.clip_max_norm, plotGradFolder)
+        loss_train = train_epoch(train_dataloader, struct_loader, net, criterion, optimizer, optimizer_aux, args.patch_res_train, args.n_patch_per_sample, args.print_freq, epoch, args.clip_max_norm, plotGradFolder, args.single_conv)
 
         if epoch == 0:
             print(f"saving config.txt file in {args.out_dir}", flush=True)
@@ -610,7 +611,7 @@ def main():
             if perform_validation:
                 saveVis = (((epoch+1) % args.interval_save_valtest == 0) or ((epoch+1) == args.max_epochs)) and (args.foldername_valtest is not None)
                 valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if saveVis else None
-                loss_validation = test_epoch(validation_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, epoch, only_npy=args.only_npy_valtest)
+                loss_validation = test_epoch(validation_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, epoch, only_npy=args.only_npy_valtest, single_conv=args.single_conv)
                 list_mean_losses_validation[epoch] = loss_validation
                 loss_str = f"Loss validation: Epoch [{epoch+1:04n}/{args.max_epochs:04n}]: " + ', '.join([f'{k}={v:6.4f}' for k, v in loss_validation.items()])
                 print(loss_str, flush=True)

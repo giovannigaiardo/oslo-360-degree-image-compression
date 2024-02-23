@@ -12,18 +12,18 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         N (int): Number of channels
         M (int): Number of channels in the expansion layers (last layer of the encoder)
     """
-    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', **kwargs):
-        super().__init__(N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention, activation, **kwargs)
+    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', single_conv:bool=False, **kwargs):
+        super().__init__(N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention, activation, single_conv, **kwargs)
         ####################### h_s #######################
         self.h_s = torch.nn.ModuleList()
-        self.h_s.append(SLB_Upsample(conv_name, N, M, hop=2, skip_conn_aggr=skip_conn_aggr,
+        self.h_s.append(SLB_Upsample(conv_name, N, M, hop=2, single_conv=single_conv, skip_conn_aggr=skip_conn_aggr,
                                      activation="ReLU", activation_args={"inplace": True},
                                      unpool_func=unpool_func, unpool_size_sqrt=2))
-        self.h_s.append(SLB_Upsample(conv_name, M, M*3//2, hop=2, skip_conn_aggr=skip_conn_aggr,
+        self.h_s.append(SLB_Upsample(conv_name, M, M*3//2, hop=2, single_conv=single_conv, skip_conn_aggr=skip_conn_aggr,
                                      activation="ReLU", activation_args={"inplace": True},
                                      unpool_func=unpool_func, unpool_size_sqrt=2))
         # effective hop=1 => num_conv = 1, and there is no Upsampling
-        self.h_s.append(SLB_Upsample(conv_name, M*3//2, M*2, hop=1, skip_conn_aggr=None,
+        self.h_s.append(SLB_Upsample(conv_name, M*3//2, M*2, hop=1, single_conv=single_conv, skip_conn_aggr=None,
                                      activation="ReLU", activation_args={"inplace": True}))
 
     def forward(self, x, dict_index, dict_weight, res, patch_res=None, dict_valid_index=None):     # x is a tensor of size [batch_size, num_nodes, num_features]
