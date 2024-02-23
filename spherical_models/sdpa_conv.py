@@ -40,14 +40,20 @@ class SDPAConv (torch.nn.Module):
 
     def forward(self, x, neighbors_indices=None, neighbors_weights=None, valid_index=None):
         # in case of 1x1 convolution, the neighbors_indices and neighbors_weights are not needed
-        assert (self.kernel_size==1) or ((self.kernel_size-1)==neighbors_weights.size(1)), "size does not match"
+        assert (self.kernel_size==1) or ((self.kernel_size-1)<=neighbors_weights.size(1)), "size does not match"
+        if self.kernel_size > 1:
+            assert (neighbors_indices is not None) and (neighbors_weights is not None), "neighbors_indices and _weights must be provided for 2-hop convolution"
+            neighbors_indices = neighbors_indices[:, :self.kernel_size-1]
+            neighbors_weights = neighbors_weights[:, :self.kernel_size-1]
+            if valid_index is not None: valid_index = valid_index[:, :self.kernel_size-1]
+        
         if self.mask in ['A', 'B']: # set future neighbors to zero
-            assert (neighbors_indices is not None) and (neighbors_weights is not None), "neighbors_indices and _weights must be provided for masked convolution"
             neighbors_weights = torch.mul(neighbors_weights, (neighbors_indices < torch.arange(x.size(1), device=neighbors_weights.device).view(-1, 1)))
         if self.mask != 'A': # current node included in convolution
             out = torch.matmul(x, self.weight[0])
         else:
             out = torch.zeros(x.size(0), x.size(1), self.out_channels, dtype=x.dtype, device=x.device)
+        
 
         # test_out = torch.zeros(x.size(), dtype=x.dtype)
         # for k in range(neighbors_weights.size(1)):
