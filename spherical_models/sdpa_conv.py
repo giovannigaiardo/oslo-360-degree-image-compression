@@ -40,8 +40,12 @@ class SDPAConv (torch.nn.Module):
 
     def forward(self, x, neighbors_indices, neighbors_weights, valid_index=None):
         # in case of 1x1 convolution, the neighbors_indices and neighbors_weights are not needed
-        assert (self.kernel_size-1)==neighbors_weights.size(1) or self.kernel_size==1, "size does not match"
-
+        assert (self.kernel_size-1)<=neighbors_weights.size(1) or self.kernel_size==1, "size does not match"
+        if self.kernel_size > 1:
+            neighbors_indices = neighbors_indices[:, :self.kernel_size-1]
+            neighbors_weights = neighbors_weights[:, :self.kernel_size-1]
+            if valid_index is not None: valid_index = valid_index[:, :self.kernel_size-1]
+        
         out = torch.matmul(x, self.weight[0])
 
         # test_out = torch.zeros(x.size(), dtype=x.dtype)
