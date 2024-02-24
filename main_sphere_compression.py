@@ -567,7 +567,7 @@ def main():
         fp_pretrained = wt_utils.download_pretrained_model(model_name, args.lmbda, args.quality, args.foldername_pretrained)
         print("Loading", fp_pretrained)
         pretrained = torch.load(fp_pretrained, map_location=device)
-        pretrained = wt_utils.transform_state_dict(pretrained)
+        pretrained = wt_utils.transform_state_dict(pretrained, args.single_conv)
         net.load_state_dict(pretrained)
         net.update(force=True)  # update the model CDFs parameters.
         net.to(device)

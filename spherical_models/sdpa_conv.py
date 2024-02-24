@@ -80,8 +80,13 @@ class SDPAConvTranspose (SDPAConv):
 
     def forward(self, x, neighbors_indices, neighbors_weights, valid_index=None):
         # in case of 1x1 convolution, the neighbors_indices and neighbors_weights are not needed
-        assert (self.kernel_size-1)==neighbors_weights.size(1) or self.kernel_size==1, "size does not match"
+        assert (self.kernel_size-1)<=neighbors_weights.size(1) or self.kernel_size==1, "size does not match"
         assert x.size(self.node_dim)*self.upscale_factor==neighbors_weights.size(0), "neighbor structure should match output resolution"
+        if self.kernel_size > 1:
+            neighbors_indices = neighbors_indices[:, :self.kernel_size-1]
+            neighbors_weights = neighbors_weights[:, :self.kernel_size-1]
+            if valid_index is not None: valid_index = valid_index[:, :self.kernel_size-1]
+        
         out = torch.zeros(x.size(0), x.size(self.node_dim)*self.upscale_factor, self.out_channels, dtype=x.dtype, device=x.device)
         out[:,::self.upscale_factor,:] += torch.matmul(x, self.weight[0])
         

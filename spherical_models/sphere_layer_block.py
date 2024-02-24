@@ -234,12 +234,12 @@ class SLB_Upsample(torch.nn.Module):
             conv = SDPAConv
             n_firstHopNeighbors = 8
             n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1 if not single_conv else hop)
-            self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors + 1, bias=bias, node_dim=self.node_dim))
-            self.list_conv.extend(torch.nn.ModuleList([conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors + 1, bias=bias, node_dim=self.node_dim) for _ in range(num_conv - 1)]))
+            self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors+1, bias=bias, node_dim=self.node_dim))
+            self.list_conv.extend(torch.nn.ModuleList([conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors+1, bias=bias, node_dim=self.node_dim) for _ in range(num_conv - 1)]))
         elif unpool_func == "SDPAConvTranspose":
             conv = SDPAConvTranspose
             n_firstHopNeighbors = 8
-            n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1)
+            n_neighbors = util_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=1 if not single_conv else hop)
             # only upscale for first conv
             self.list_conv.append(conv(in_channels=in_channels, out_channels=out_channels, kernel_size=n_neighbors+1, upscale_factor=self.unpool_size, node_dim=self.node_dim, bias=bias))
             self.list_conv.extend(torch.nn.ModuleList([conv(in_channels=out_channels, out_channels=out_channels, kernel_size=n_neighbors+1, upscale_factor=1, node_dim=self.node_dim, bias=bias) for _ in range(num_conv - 1)]))
