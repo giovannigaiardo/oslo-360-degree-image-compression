@@ -23,7 +23,7 @@ class HealpixSdpaStructLoader:
 
         if self.folder:
             filename = f"sdpa_{self.weight_type}_{self.normalization_method}_{self.use_geodesic}_{self.use_4connectivity}_{sampling_res}_{num_hops}"
-            if patch_res:
+            if patch_res is not None:
                 filename += f"_{patch_res}_{patch_id}_{self.cutGraph}"
             filename += ".pth"
             file_address = os.path.join(self.folder, filename)
