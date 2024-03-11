@@ -418,6 +418,7 @@ parser.add_argument('--clip_max_norm', type=float, default=1., help='gradient cl
 parser.add_argument('--max-epochs', '-e', type=int, default=1000, help='max epochs')
 parser.add_argument('--no-scheduler', '-ns', action='store_true', help='Disable scheduler')
 parser.add_argument('--scheduler-milestones', nargs='+', type=int, default=[30, 130], help=" List of epoch indices for scheduler to adjust learning rate if no validation data is given.")
+parser.add_argument('--scheduler-steplr', type=int, default=-1, help="Use StepLR scheduler if set positive step size is set.")
 parser.add_argument('--scheduler-gamma', type=float, default=np.sqrt(0.1), help='Multiplicative factor of learning rate decay')
 parser.add_argument('--scheduler-patience', type=int, default=10, help='Patience in terms of number of epochs for scheduler ReduceLROnPlateau')
 parser.add_argument('--validation-start', type=int, default=1, help='first epoch using validation for scheduler ReduceLROnPlateau. Allows to start validation after some epochs. Default is 1 (validation from beginning).')
@@ -519,7 +520,10 @@ def main():
     # print("=================================")
 
     if not args.no_scheduler and not args.test_data:
-        if args.validation_data:  # validation data
+        if args.scheduler_steplr > 0:
+            scheduler = torch.optim.lr_scheduler.StepLR(optimizer, args.scheduler_steplr, gamma=args.scheduler_gamma)
+            scheduler_aux = torch.optim.lr_scheduler.StepLR(optimizer_aux, args.scheduler_steplr, gamma=args.scheduler_gamma)
+        elif args.validation_data:  # validation data
             scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=args.scheduler_gamma, patience=args.scheduler_patience, verbose=True, threshold=0.0001)
             scheduler_aux = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer_aux, factor=args.scheduler_gamma, patience=args.scheduler_patience, verbose=True, threshold=0.0001)
         else:
