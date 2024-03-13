@@ -481,11 +481,15 @@ def main():
     model_name = get_model_name(args.model)
     print("model=", model_name)
     model = getattr(spherical_models, model_name)
-    if args.skip_connection_aggregation == "cat": # To have almost the same number of parameters as sum or max aggregation
+    if args.weight_transfer: # q>=6: 192, 320
+        from compressai.zoo.image import cfgs
+        N, M = cfgs[wt_utils.MODELS_PRETRAINED[model_name]][args.quality]
+    else:
         N, M = quality_cfgs[model_name][args.quality]
+    if args.skip_connection_aggregation == "cat": # To have almost the same number of parameters as sum or max aggregation
         net = model(2*N, M, args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func, args.attention, args.nonlinearity, args.single_conv).to(device)
     else:
-        net = model(*quality_cfgs[model_name][args.quality], args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func, args.attention, args.nonlinearity, args.single_conv).to(device)
+        net = model(N, M, args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func, args.attention, args.nonlinearity, args.single_conv).to(device)
 
     # Use list of tuples instead of dict to be able to later check the elements are unique and there is no intersection
     parameters = [(n, p) for n, p in net.named_parameters() if not n.endswith(".quantiles")]
