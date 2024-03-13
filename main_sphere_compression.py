@@ -490,7 +490,10 @@ def main():
     model = getattr(spherical_models, model_name)
     if args.weight_transfer: # q>=6: 192, 320
         from compressai.zoo.image import cfgs
-        N, M = cfgs[wt_utils.MODELS_PRETRAINED[model_name]][args.quality]
+        # model_name SphereFactorizedPrior -> model_key factorizedPrior
+        model_key = model_name.split('Sphere')[-1]
+        model_key = model_key[0].lower() + model_key[1:]
+        N, M = cfgs[wt_utils.MODELS_PRETRAINED[model_key]][args.quality]
     else:
         N, M = quality_cfgs[model_name][args.quality]
 
