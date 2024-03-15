@@ -435,7 +435,7 @@ parser.add_argument('--conv', '-c',  type=str, default='SDPAConv', help="Graph c
 parser.add_argument('--skip-connection-aggregation', '-sc',  type=str, default='sum', help="Mode for jumping knowledge")
 parser.add_argument('--single-conv',  action='store_true', help="Use only one convolution for SDPAConv")
 parser.add_argument('--pool-func', '-pf', type=str, default="stride", help="Pooling function.")
-parser.add_argument('--unpool-func', '-upf', type=str, default="pixel_shuffle", help="Unpooling function.")
+parser.add_argument('--unpool-func', '-upf', type=str, default="pixel_shuffle", help="Unpooling function. One of ['pixel_shuffle' (Default, baseline implementation), 'SDPAConvTransposed' (recommended, lower #params), 'nearest', 'linear', 'bilinear', 'bicubic', 'trilinear']")
 # HealPix
 parser.add_argument("--use-4connectivity", action='store_true', help='use 4 neighboring for graph construction')
 parser.add_argument("--use-euclidean", action='store_true', help='Use geodesic distance for graph weights')
