@@ -20,6 +20,7 @@ import utils.weight_transfer as wt_utils
 import healpy as hp
 import time
 from datetime import datetime
+from PIL import Image
 
 import shutil
 from collections.abc import Iterable
@@ -179,7 +180,7 @@ def compute_actual_bits(compressed_stream):
     total_bits_per_image = torch.sum(torch.stack(list_latent_bits, dim=0), dim=0).detach().cpu().long()
     return total_bits_per_image
 
-def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None, visFolder=None, print_freq=None, epoch=None, checkWithActualCompression=False, only_npy=False, single_conv:bool=False, ar_hops:int=2, ar_single_conv:bool=True):
+def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None, visFolder=None, print_freq=None, epoch=None, checkWithActualCompression=False, only_npy=False, single_conv:bool=False, ar_hops:int=2, ar_single_conv:bool=True, save_color:bool=False):
     model.eval()
     device = next(model.parameters()).device
 
@@ -310,7 +311,12 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                         hp.visufunc.mollview(bgr2gray(colors_reconstructed), fig=2, cmap=plt.cm.gray, nest=True, min=0., max=1., title="Reconstructed gray", xsize=1200, cbar=False) # type: ignore
                         plt.savefig(os.path.join(visFolder, filename_reconstructed + ".png"), bbox_inches='tight', dpi=300)
                     # Save in numpy array
-                    np.save(os.path.join(visFolder, filename_reconstructed + ".npy"), np.rint(colors_reconstructed * 255.).astype(np.uint8))
+                    colors_rec_np = np.rint(colors_reconstructed * 255.).astype(np.uint8)
+                    if save_color:
+                        img = hp_utils.mollw(colors_rec_np, 2276, bilinear_interpolation=True, isNest=True, bgcolor='white')
+                        img = Image.fromarray(img, 'RGB')
+                        img.save(os.path.join(visFolder, filename_reconstructed + "_color" + ".png"))
+                    np.save(os.path.join(visFolder, filename_reconstructed + ".npy"), colors_rec_np)
                     plt.close()
 
     if checkWithActualCompression and visFolder:
@@ -388,6 +394,7 @@ parser.add_argument('--foldername-plot-gradient', type=str, help='Local folder t
 parser.add_argument('--print-freq', default=10, type=int, help='print frequency')
 parser.add_argument('--interval-save-valtest', type=int, default=20, help='Interval to be used for storing data in mollview')
 parser.add_argument('--only-npy-valtest', action='store_true', help='Only store .npy files in foldername-valtest during test/validation phase')
+parser.add_argument('--valtest-color', action='store_true', help='Store reconstructed color images additionally during test/validation phase')
 # Saving config
 parser.add_argument('--checkpoint-interval', type=int, default=10, help='Interval to be used for saving data either for inference or resuming training')
 parser.add_argument('--checkpoint-file', type=str, help='File address to resume training from the previous saved checkpoint')
@@ -611,7 +618,7 @@ def main():
         assert test_dataset.resolution == args.healpix_res, "resolution of test dataset doesn't match with input dataset"
         valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if args.foldername_valtest is not None else None
 
-        loss_test = test_epoch(test_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, checkWithActualCompression=True, only_npy=args.only_npy_valtest, single_conv=args.single_conv, ar_hops=args.autoregressive_hops, ar_single_conv=not args.ar_no_single_conv)
+        loss_test = test_epoch(test_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, checkWithActualCompression=True, only_npy=args.only_npy_valtest, single_conv=args.single_conv, ar_hops=args.autoregressive_hops, ar_single_conv=not args.ar_no_single_conv, save_color=args.valtest_color)
         print("Loss test:", ', '.join([f'{k}={v:6.4f}' for k, v in loss_test.items()]), flush=True)
         os.makedirs(args.out_dir, exist_ok=True)
         output_fileAddr = os.path.join(args.out_dir, args.filename_test_results+'.npz')
@@ -657,7 +664,7 @@ def main():
             if perform_validation:
                 saveVis = (((epoch+1) % args.interval_save_valtest == 0) or ((epoch+1) == args.max_epochs)) and (args.foldername_valtest is not None)
                 valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if saveVis else None
-                loss_validation = test_epoch(validation_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, epoch, only_npy=args.only_npy_valtest, single_conv=args.single_conv, ar_hops=args.autoregressive_hops, ar_single_conv=not args.ar_no_single_conv)
+                loss_validation = test_epoch(validation_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, epoch, only_npy=args.only_npy_valtest, single_conv=args.single_conv, ar_hops=args.autoregressive_hops, ar_single_conv=not args.ar_no_single_conv, save_color=args.valtest_color)
                 list_mean_losses_validation[epoch] = loss_validation
                 loss_str = f"Loss validation: Epoch [{epoch+1:04n}/{args.max_epochs:04n}]: " + ', '.join([f'{k}={v:6.4f}' for k, v in loss_validation.items()])
                 print(loss_str, flush=True)

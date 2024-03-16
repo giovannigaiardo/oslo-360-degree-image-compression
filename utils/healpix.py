@@ -484,8 +484,9 @@ def xy2vec(x, y=None, flip=-1.):
         vec[1][w] = sz * np.sin(phi)
         return vec
 
-def mollw(map, xsize, bilinear_interpolation=True, isNest=True):
+def mollw(map, xsize, bilinear_interpolation=True, isNest=True, bgcolor:str='white'):
     assert (map.ndim == 1) or (map.ndim == 2), "The input should of one or 2 dimension"
+    assert bgcolor in ['white', 'black'], "background color should be either white or black"
     map = map.reshape((map.shape[0], -1))
     npix = map.shape[0]
     nside = hp.npix2nside(npix)
@@ -504,7 +505,8 @@ def mollw(map, xsize, bilinear_interpolation=True, isNest=True):
     w = mask == False
     vec = xy2vec(np.asarray(x[w]), np.asarray(y[w]))
 
-    img = np.zeros((x.shape[0], x.shape[1], map.shape[1]), np.uint8)
+    img = np.ones((x.shape[0], x.shape[1], map.shape[1]), np.uint8)
+    img *=  255 if bgcolor=='white' else 0
     if bilinear_interpolation:
         vec = np.asarray(vec).transpose()
         theta, phi = hp.vec2ang(vec)
