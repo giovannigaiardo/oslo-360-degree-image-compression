@@ -12,6 +12,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--healpix-res", "-hr", type=int, default=10, help="Resolution of the healpix for sampling.")
 parser.add_argument("--patch-res", "-pr", type=int, default=8, help="Resolution of the healpix patches.")
 parser.add_argument("--out-dir", "-o", type=str, default="../StructData", help="Directory to save structures.")
+parser.add_argument("--grid-dir", "-gd", type=str, default="../oslo_data/neighbor_grids", help="Directory where HEALPix grids are stored for 2-hop neighborhood.")
 parser.add_argument("--use-4connectivity", action='store_true', help='use 4 neighboring for construction')
 parser.add_argument("--use-euclidean", action='store_true', help='Use geodesic distance for weights')
 parser.add_argument("--weight-type", '-w', type=str, default='identity', help="Weighting function on distances between nodes of the structure")
@@ -28,13 +29,16 @@ def main(argv):
     for key, val in args.__dict__.items():
         print(f"{key:_<40}: {val}\n")  # check this for all kinds of formatting
     print("=" * 60 + "\n")
-
+    
+    if args.num_hops > 1 and (args.use_4connectivity, args.use_euclidean, args.weight_type)!=(False, False, 'identity'):
+        print('Warning: neighbor structure with num_hops > 1 should be taken from HEALPix grid for a feasible runtime at all resolutions.')
     struct_loader = healpix_sdpa_struct_loader.HealpixSdpaStructLoader(weight_type=args.weight_type,
                                                                        use_geodesic=not args.use_euclidean,
                                                                        use_4connectivity=args.use_4connectivity,
                                                                        normalization_method=args.sdpa_normalization,
                                                                        cutGraphForPatchOutside=not args.consider_outside_patch,
-                                                                       load_save_folder=args.out_dir)
+                                                                       load_save_folder=args.out_dir,
+                                                                       grid_folder=args.grid_dir)
     n_patches, _ = struct_loader.getPatchesInfo(sampling_res=args.healpix_res, patch_res=args.patch_res)
     print(f"# patches={n_patches}")
     start_time_total = time.time()

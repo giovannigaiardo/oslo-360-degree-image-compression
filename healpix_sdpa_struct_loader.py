@@ -6,7 +6,7 @@ from utils import healpix as hp_utils
 # pyright: reportGeneralTypeIssues=warning
 
 class HealpixSdpaStructLoader:
-    def __init__(self, weight_type, use_geodesic, use_4connectivity, normalization_method, cutGraphForPatchOutside, load_save_folder=None):
+    def __init__(self, weight_type, use_geodesic, use_4connectivity, normalization_method, cutGraphForPatchOutside, load_save_folder=None, grid_folder=None):
         self.weight_type = weight_type
         self.use_geodesic = use_geodesic
         self.use_4connectivity = use_4connectivity
@@ -14,6 +14,10 @@ class HealpixSdpaStructLoader:
         self.folder = load_save_folder
         self.normalization_method = normalization_method
         self.cutGraph = cutGraphForPatchOutside
+        self.grid_folder = grid_folder
+        self.from_grid = False
+        if self.grid_folder and ((use_4connectivity, use_geodesic, weight_type)==(False, True, 'identity')):
+            self.from_grid = True # grid only used for n_hop > 1
         if self.folder:
             os.makedirs(self.folder, exist_ok=True)
 
@@ -44,15 +48,26 @@ class HealpixSdpaStructLoader:
             nPix = hp.nside2npix(nside)
             pixel_id = np.arange(0, nPix, dtype=int)
 
-            index, weight, valid_neighbors = hp_utils.k_hop_healpix_weightmatrix(resolution=sampling_res,
-                                                                                 weight_type=self.weight_type,
-                                                                                 use_geodesic=self.use_geodesic,
-                                                                                 use_4=self.use_4connectivity,
-                                                                                 nodes_id=pixel_id,
-                                                                                 dtype=np.float32,
-                                                                                 nest=self.isNest,
-                                                                                 num_hops=num_hops,
-                                                                                 )
+            if num_hops > 1 and self.from_grid:
+                fp_grid = os.path.join(self.grid_folder, f"healpix_grid_resolution_{sampling_res}.npz") # pyright: ignore
+                index, weight, valid_neighbors = hp_utils.k_hop_healpix_weightmatrix_from_grid(
+                                                                                            fp_grid=fp_grid,
+                                                                                            resolution=sampling_res,
+                                                                                            nodes_id=pixel_id,
+                                                                                            dtype=torch.float32,
+                                                                                            num_hops=num_hops,
+                                                                                            )
+            else:
+                index, weight, valid_neighbors = hp_utils.k_hop_healpix_weightmatrix(
+                                                                                resolution=sampling_res,
+                                                                                weight_type=self.weight_type,
+                                                                                use_geodesic=self.use_geodesic,
+                                                                                use_4=self.use_4connectivity,
+                                                                                nodes_id=pixel_id,
+                                                                                dtype=np.float32,
+                                                                                nest=self.isNest,
+                                                                                num_hops=num_hops,
+                                                                                )
             # print("weights before=", weight[:10,:])
             # print("valid neighbor before=", valid_neighbors[:10, :])
             index, weight = self.__normalize(index, weight, valid_neighbors, self.normalization_method)

@@ -1,9 +1,11 @@
 """it is copied from DeepSphere """
+import torch
 import numpy as np
 import healpy as hp
 from scipy import sparse
 import utils.common_function as utils_common
 from utils import graph as graph_utils
+from utils import weight_transfer as wt_utils
 import networkx as nx
 import cv2
 
@@ -253,6 +255,56 @@ def k_hop_healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.
                 corresponding_weights[ind] *= np.prod(ws)
 
     return hop_neighbors, hop_weights, valid_neighbors
+
+def k_hop_healpix_weightmatrix_from_grid(fp_grid, resolution=6, nodes_id=None, dtype=torch.float32, num_hops=1):
+    """Return an unnormalized weight matrix for a graph using the HEALPIX sampling. It also returns the coords as the first output, and a matrix in which each row idx shows neighbors of node idx upto hop num_hops
+        Parameters
+        ----------
+        fn_grid : str
+            The filepath containing a HEALPix grid as npz file with keys 'part_<i>', i=1...4
+            The parts should be symmetrically padded according to num_hups
+        hr : int
+            The healpix resolution level.
+        nest : bool, optional
+            if True, assume NESTED pixel ordering, otherwise, RING pixel ordering
+        nodes_id : list of int, optional
+            List of node ids to use. This allows to build the graph from a part of
+            the sphere only. If None, the default, the whole sphere is used.
+        dtype : data-type, optional
+            The desired data type of the weight matrix.
+        num_hops : int, optional
+            The number of hops
+        """
+    int_32_max = np.iinfo(np.int32).max
+    k_size = num_hops*2+1
+    nside = hp.order2nside(resolution)
+    nPix = hp.nside2npix(nside)
+    grid2hp = wt_utils.get_healpix_order(num_hops, include_center=False, start_sw=False)
+    grid = np.load(fp_grid)
+    pad = grid['part_1'].shape[0] - nside
+    assert pad%2 == 0, 'grid padding is not symmetrical'
+    pad = pad//2
+    idx_offset = pad-num_hops
+    index = torch.zeros((nPix, k_size, k_size), dtype=torch.int32)
+    i_p = 0 # pixel index (not HEALPix index)
+    for i in range(1, 5): # grid parts
+        grid_part = torch.tensor(grid[f'part_{i}'])
+        for i in range(nside):
+            for j in range(3*nside):
+                index[i_p,:,:] = grid_part[i+idx_offset:i+idx_offset+k_size, j+idx_offset:j+idx_offset+k_size]
+                i_p+=1
+    # rearranging to HEALPix-order
+    index = index.reshape(index.shape[0], -1)
+    idx_center = (num_hops)*(k_size+1) # center index after flattening
+    ind_sort = torch.argsort(index[:,idx_center:idx_center+1], dim=0)
+    index = torch.take_along_dim(index, ind_sort, dim=0)
+    index = index[:,grid2hp]
+    index = torch.where(index==int_32_max, 0, index).type(torch.int64)
+    weight = torch.where(index==int_32_max, 0, 1).type(dtype)
+    if nodes_id is not None:
+        index = index[nodes_id]
+        weight = weight[nodes_id]
+    return index, weight, weight.type(torch.bool)
 
 def healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.float32, use_4=False, use_geodesic=True, weight_type="gaussian", keep_directional_edge=False) -> tuple:
     """Return an unnormalized weight matrix for a graph using the HEALPIX sampling. It also returns the coords as the second output
