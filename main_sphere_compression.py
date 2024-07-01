@@ -407,6 +407,7 @@ parser.add_argument('--seed', type=int, help='Set random seed for reproducibilit
 parser.add_argument('--train-data', '-i', type=str, default='./train.txt', help="A text file containing location of train images.")
 parser.add_argument('--test-data', '-t', type=str, help="A text file containing location of test images. This represents test mode (no training will be done)")
 parser.add_argument('--validation-data', '-v', type=str, help="A text file containing location of validation images.")
+parser.add_argument('--tmp-dir', '-tmp', type=str, default='', help="A temporary path where images are saved.")
 parser.add_argument('--batch-size-train', '-bst', type=int, default=10, help='batch size train dataset')
 parser.add_argument('--batch-size-valtest', '-bsvt', type=int, default=10, help='batch size validation and test datasets')
 parser.add_argument('--dataloader-num-workers', type=int, default=0, help='multi-process data loading with the specified number of loader worker processes')
@@ -613,7 +614,7 @@ def main():
     if args.test_data:  # test phase. Note: this should be after args.checkpoint_file to load the latest model
         if not args.checkpoint_file: net.update(force=True)  # update the model CDFs parameters.
         transform = torchvision.transforms.Compose([dataset.ToTensor(to_range_minusOne_to_plusOne=False)])
-        test_dataset = dataset.HealpixDataset(args.test_data, transform=transform)
+        test_dataset = dataset.HealpixDataset(args.test_data, transform=transform, tmp_dir=args.tmp_dir)
         test_dataloader = torch.utils.data.DataLoader(test_dataset, batch_size=args.batch_size_valtest, shuffle=False, num_workers=args.dataloader_num_workers)
         assert test_dataset.resolution == args.healpix_res, "resolution of test dataset doesn't match with input dataset"
         valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if args.foldername_valtest is not None else None
@@ -626,7 +627,7 @@ def main():
         return
     
     transform = torchvision.transforms.Compose([dataset.ToTensor(to_range_minusOne_to_plusOne=False)])
-    train_dataset = dataset.HealpixDataset(args.train_data, transform=transform)
+    train_dataset = dataset.HealpixDataset(args.train_data, transform=transform, tmp_dir=args.tmp_dir)
     train_dataloader = torch.utils.data.DataLoader(train_dataset, batch_size=args.batch_size_train, shuffle=True, num_workers=args.dataloader_num_workers)
     assert train_dataset.resolution == args.healpix_res, "resolution of train dataset doesn't match with input dataset"
 

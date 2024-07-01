@@ -7,13 +7,15 @@ import healpy as hp
 import random
 
 class HealpixDataset(Dataset):
-    def __init__(self, file_address, transform=None):
+    def __init__(self, file_address, transform=None, tmp_dir:str=''):
         with open(file_address, 'r') as f:
             # lines = f.readlines()
             lines = f.read().splitlines()
             #This line is a comment. The secong line after this comment is the healpix resolution used for sampling. The third line is the root directory where the files are located. Then, all file names are listed
             self.resolution = int(lines[1])
             self.root_dir = lines[2]
+            if tmp_dir:
+                self.root_dir = os.path.join(tmp_dir, os.path.basename(self.root_dir))
             self.list_filenames = lines[3:]
             nside = hp.order2nside(self.resolution)  # == 2 ** sampling_resolution
             self.nPix = hp.nside2npix(nside)
