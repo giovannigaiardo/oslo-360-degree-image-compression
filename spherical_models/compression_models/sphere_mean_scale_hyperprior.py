@@ -79,7 +79,13 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         params = z_hat
         for i in range(len(self.h_s)):
             conv_res = type(data_res)(np.add(data_res, self._h_s_offset[i]))
-            params = self.h_s[i](params, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
+            if self.h_s[i].unpool_func == "SDPAConvTranspose":
+                conv_res_ = type(data_res)(np.add(data_res, self._h_s_offset[i+1] if i<(len(self.h_s)-1) else self._g_a_offset[0]))
+                index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
+            else:
+                index_, weight_, valid_index_ = None, None, None
+            params = self.h_s[i](params, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None,
+                index_=index_, weight_=weight_, valid_index_=valid_index_)
         # print("applying h_s")
         # print("params.mean()=", params.mean(), means_hat.mean()=", means_hat.mean(), "z_hat.mean()=", z_hat.mean())
         # print("params.max()=", params.max(), "params.min()=", params.min())
@@ -103,7 +109,7 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         x_hat = y_hat
         for i in range(len(self.g_s)):
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[i]))
-            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)): # for attention after convolution
+            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)) or (self.g_s[i].unpool_func=="SDPAConvTranspose"):
                 conv_res_ = type(data_res)(np.add(data_res, self._g_s_offset[i+1] if i<(len(self.g_s)-1) else self._g_a_offset[0]))
                 index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
             else:
@@ -157,7 +163,13 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         params = z_hat
         for i in range(len(self.h_s)):
             conv_res = type(data_res)(np.add(data_res, self._h_s_offset[i]))
-            params = self.h_s[i](params, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
+            if self.h_s[i].unpool_func == "SDPAConvTranspose":
+                conv_res_ = type(data_res)(np.add(data_res, self._h_s_offset[i+1] if i<(len(self.h_s)-1) else self._g_a_offset[0]))
+                index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
+            else:
+                index_, weight_, valid_index_ = None, None, None
+            params = self.h_s[i](params, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None,
+                index_=index_, weight_=weight_, valid_index_=valid_index_)
         if not self.context_model:
             scales_hat, means_hat = params.chunk(2, -1)
             indexes = self.gaussian_conditional.build_indexes(scales_hat)    
@@ -248,7 +260,13 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         params = z_hat
         for i in range(len(self.h_s)):
             conv_res = type(data_res)(np.add(data_res, self._h_s_offset[i]))
-            params = self.h_s[i](params, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
+            if self.h_s[i].unpool_func == "SDPAConvTranspose":
+                conv_res_ = type(data_res)(np.add(data_res, self._h_s_offset[i+1] if i<(len(self.h_s)-1) else self._h_a_offset[0]))
+                index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
+            else:
+                index_, weight_, valid_index_ = None, None, None
+            params = self.h_s[i](params, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None,
+                index_=index_, weight_=weight_, valid_index_=valid_index_)
         if self.context_model:
             s = 4**2 # scaling factor between z and y # TODO calc from offsets
             y_hat = torch.zeros(z_hat.size(0), s*shape, self.M, dtype=z_hat.dtype, device=z_hat.device)
@@ -271,7 +289,7 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         x_hat = y_hat
         for i in range(len(self.g_s)):
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[i]))
-            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)):
+            if (self.activation.upper()=='RB') or (self.attention and (self.g_s[i].attention_pos > 0)) or (self.g_s[i].unpool_func=="SDPAConvTranspose"):
                 conv_res_ = type(data_res)(np.add(data_res, self._g_s_offset[i+1] if i<(len(self.g_s)-1) else self._g_a_offset[0]))
                 index_, weight_, valid_index_ = dict_index[conv_res_], dict_weight[conv_res_], dict_valid_index[conv_res_] if dict_valid_index is not None else None
             else:
