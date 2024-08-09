@@ -115,7 +115,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
         # print("x.max()=", x.max(), "x.min()=", x.min())
         
         if self.context_model: # take quantization out of self.gaussian_conditional.forward()
-            y_hat = self.gaussian_conditional.quantize(torch.abs(y) if self.arabs else y, 'noise' if self.gaussian_conditional.training else 'dequantize', means=None) # TODO add mean if needed
+            y_hat = self.gaussian_conditional.quantize(torch.abs(y) if self.arabs else y, 'noise' if self.gaussian_conditional.training else 'dequantize', means=None)
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[0]))
             phi_sp = self.autoregressive(y_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
             y_hat, y_likelihoods = self.gaussian_conditional(y_hat, phi_sp, skip_quant=bool(self.context_model))
@@ -232,12 +232,11 @@ class SphereFactorizedPrior(SphereCompressionModel):
             if self.arrelu:
                 ctx_p = torch.nn.functional.relu(ctx_p)
             scales_hat = ctx_p.squeeze(1)
-            # TODO for means: scales_hat, means_hat = gaussian_params.chunk(2, 1)
 
             indexes = self.gaussian_conditional.build_indexes(scales_hat)
 
-            y_q = self.gaussian_conditional.quantize(y_hat[:, n, :], "symbols") # TODO if means: , means_hat)
-            y_hat[:, n, :] = y_q # TODO if means: + means_hat
+            y_q = self.gaussian_conditional.quantize(y_hat[:, n, :], "symbols")
+            y_hat[:, n, :] = y_q
 
             symbols_list.extend(y_q.reshape(-1).int().tolist())
             indexes_list.extend(indexes.reshape(-1).int().tolist())
@@ -322,7 +321,6 @@ class SphereFactorizedPrior(SphereCompressionModel):
             )
             if self.arrelu:
                 ctx_p = torch.nn.functional.relu(ctx_p)
-            # TODO for mean: scales_hat, means_hat = ctx_p.chunk(2, 1)
 
             indexes = self.gaussian_conditional.build_indexes(ctx_p)
             rv = decoder.decode_stream(
@@ -332,7 +330,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
                 offsets,
             )
             rv = torch.Tensor(rv).reshape(1, 1, -1)
-            rv = self.gaussian_conditional.dequantize(rv) # TODO add mean: , means_hat)
+            rv = self.gaussian_conditional.dequantize(rv)
             y_hat[:, n:n+1, :] = rv
 
 
