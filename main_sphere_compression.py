@@ -180,7 +180,7 @@ def compute_actual_bits(compressed_stream):
     total_bits_per_image = torch.sum(torch.stack(list_latent_bits, dim=0), dim=0).detach().cpu().long()
     return total_bits_per_image
 
-def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None, visFolder=None, print_freq=None, epoch=None, checkWithActualCompression=False, only_npy=False, single_conv:bool=False, ar_hops:int=2, ar_single_conv:bool=True, save_color:bool=False):
+def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None, visFolder=None, print_freq=None, epoch=None, checkWithActualCompression=False, only_npy=False, single_conv:bool=False, ar_hops:int=2, ar_single_conv:bool=True, save_color:bool=False, skip_tested:bool=False):
     model.eval()
     device = next(model.parameters()).device
 
@@ -204,6 +204,18 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
 
     if visFolder:
         os.makedirs(visFolder, exist_ok=True)
+        if skip_tested:
+            tested_imgs_rates = []
+            rates_file = os.path.join(visFolder, "rates.txt")
+            if os.path.exists(rates_file):
+                with open(rates_file, 'r') as f:
+                    for line in f.readlines()[1:]:
+                        tested_imgs_rates.append(line.split('\t')[0])
+            tested_imgs = []
+            for img in tested_imgs_rates:
+                if os.path.exists(os.path.join(visFolder, img+"_reconstructed")):
+                    tested_imgs.append(img)
+            if tested_imgs: print(f"Skipping {len(tested_imgs)} already tested images")
 
     end = time.time()
     list_name_and_rates = []
@@ -395,6 +407,7 @@ parser.add_argument('--print-freq', default=10, type=int, help='print frequency'
 parser.add_argument('--interval-save-valtest', type=int, default=20, help='Interval to be used for storing data in mollview')
 parser.add_argument('--only-npy-valtest', action='store_true', help='Only store .npy files in foldername-valtest during test/validation phase')
 parser.add_argument('--valtest-color', action='store_true', help='Store reconstructed color images additionally during test/validation phase')
+parser.add_argument('--skip-tested', '-st', action='store_true', help="Skip already tested images in case of interrupted testing. Default is False (Full testing procedure).")
 # Saving config
 parser.add_argument('--checkpoint-interval', type=int, default=10, help='Interval to be used for saving data either for inference or resuming training')
 parser.add_argument('--checkpoint-file', type=str, help='File address to resume training from the previous saved checkpoint')
@@ -619,7 +632,7 @@ def main():
         assert test_dataset.resolution == args.healpix_res, "resolution of test dataset doesn't match with input dataset"
         valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if args.foldername_valtest is not None else None
 
-        loss_test = test_epoch(test_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, checkWithActualCompression=True, only_npy=args.only_npy_valtest, single_conv=args.single_conv, ar_hops=args.autoregressive_hops, ar_single_conv=not args.ar_no_single_conv, save_color=args.valtest_color)
+        loss_test = test_epoch(test_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, checkWithActualCompression=True, only_npy=args.only_npy_valtest, single_conv=args.single_conv, ar_hops=args.autoregressive_hops, ar_single_conv=not args.ar_no_single_conv, save_color=args.valtest_color, skip_tested=args.skip_tested)
         print("Loss test:", ', '.join([f'{k}={v:6.4f}' for k, v in loss_test.items()]), flush=True)
         os.makedirs(args.out_dir, exist_ok=True)
         output_fileAddr = os.path.join(args.out_dir, args.filename_test_results+'.npz')
