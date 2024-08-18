@@ -644,7 +644,9 @@ def main():
         print("Loss test:", ', '.join([f'{k}={v:6.4f}' for k, v in loss_test.items()]), flush=True)
         os.makedirs(args.out_dir, exist_ok=True)
         output_fileAddr = os.path.join(args.out_dir, args.filename_test_results+'.npz')
-        np.savez(output_fileAddr, loss_test=loss_test)
+        for val in loss_test.values(): # save only for nonzero values (zero values imply skipped testing)
+            if val != 0:
+                np.savez(output_fileAddr, loss_test=loss_test)
         return
     
     transform = torchvision.transforms.Compose([dataset.ToTensor(to_range_minusOne_to_plusOne=False)])
