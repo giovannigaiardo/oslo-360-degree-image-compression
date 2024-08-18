@@ -445,6 +445,7 @@ parser.add_argument('--autoregressive-relu', '-arrelu', action='store_true', hel
 parser.add_argument('--autoregressive-abs', '-arabs', action='store_true', help='use absolute input values for autoregressive convolution in context model. Only recommended for scale prediction. Default is False.')
 parser.add_argument('--autoregressive-hops', '-arhops', type=int, default=1, help='Number of hops for neighborhood for autoregressive convolution in context model. Default is 1.')
 parser.add_argument('--ar-no-single-conv', '-arnsc',  action='store_true', help="Use sequential convolutions for autoregressive convolution with hops > 1. Not recommended since theoretical and actual rates will differ.")
+parser.add_argument('--msh-corr-relu', action='store_true', help="Skip output ReLU of the mean and scale hyperprior.")
 parser.add_argument('--quality', '-q', default=4, type=int, choices=range(1, 9), help='Quality levels (1: lowest, highest: 8)')
 parser.add_argument('--lambda', dest='lmbda', type=float, default=1e-2, help='Bit-rate distortion parameter (default: %(default)s)')
 parser.add_argument('--learning-rate', '-lr', type=float, default=1e-4, help='Learning rate (default: %(default)s)')
@@ -526,10 +527,26 @@ def main():
     else:
         N, M = quality_cfgs[model_name][args.quality]
 
+    model_args = [
+        M,
+        args.conv,
+        args.skip_connection_aggregation,
+        args.pool_func,
+        args.unpool_func,
+        args.attention,
+        args.nonlinearity,
+        args.single_conv,
+        args.context_model,
+        args.autoregressive_relu,
+        args.autoregressive_abs,
+        args.autoregressive_hops,
+        not args.ar_no_single_conv,
+    ]
+    if model_name == "SphereMeanScaleHyperprior": model_args.append(args.msh_corr_relu)
     if args.skip_connection_aggregation == "cat": # To have almost the same number of parameters as sum or max aggregation
-        net = model(2*N, M, args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func, args.attention, args.nonlinearity, args.single_conv, args.context_model, args.autoregressive_relu, args.autoregressive_abs, args.autoregressive_hops, not args.ar_no_single_conv).to(device)
+        net = model(2*N, *model_args).to(device)
     else:
-        net = model(N, M, args.conv, args.skip_connection_aggregation, args.pool_func, args.unpool_func, args.attention, args.nonlinearity, args.single_conv, args.context_model, args.autoregressive_relu, args.autoregressive_abs, args.autoregressive_hops, not args.ar_no_single_conv).to(device)
+        net = model(N, *model_args).to(device)
 
     # Use list of tuples instead of dict to be able to later check the elements are unique and there is no intersection
     parameters = [(n, p) for n, p in net.named_parameters() if not n.endswith(".quantiles")]

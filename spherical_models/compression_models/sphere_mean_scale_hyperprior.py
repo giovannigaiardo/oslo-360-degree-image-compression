@@ -15,7 +15,7 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         N (int): Number of channels
         M (int): Number of channels in the expansion layers (last layer of the encoder)
     """
-    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', single_conv:bool=False, context_model:str='', arrelu:bool=False, arabs:bool=False, arhops:int=2, ar_single_conv:bool=True, **kwargs):
+    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', single_conv:bool=False, context_model:str='', arrelu:bool=False, arabs:bool=False, arhops:int=2, ar_single_conv:bool=True, corr_relu:bool=True, **kwargs):
         if arabs:
             warnings.warn("arabs=True (input abs values to context model) is not recommended for SphereMeanScaleHyperprior, setting it to False")
             arabs = False
@@ -30,7 +30,8 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
                                      unpool_func=unpool_func, unpool_size_sqrt=2))
         # effective hop=1 => num_conv = 1, and there is no Upsampling
         self.h_s.append(SLB_Upsample(conv_name, M*3//2, M*2, hop=1, single_conv=single_conv, skip_conn_aggr=None,
-                                     activation="ReLU", activation_args={"inplace": True}))
+                                     **({} if corr_relu else {'activation':"ReLU", 'activation_args':{"inplace": True}})
+                                     ))
         ################## Context Model ##################
         if context_model:
             mask = 'full' if context_model=='full' else 'A'
