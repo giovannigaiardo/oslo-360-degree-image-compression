@@ -202,95 +202,107 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
         progress = common_utils.ProgressMeter(len(test_dataloader), [batch_time, data_time, loss, aux_loss, mse],
                                               prefix=f"Test/Validation Epoch: [{epoch if epoch is None else epoch+1}]")
 
+    tested_imgs = []
     if visFolder:
         os.makedirs(visFolder, exist_ok=True)
         if skip_tested:
             tested_imgs_rates = []
             rates_file = os.path.join(visFolder, "rates.txt")
             if os.path.exists(rates_file):
-                with open(rates_file, 'r') as f:
-                    for line in f.readlines()[1:]:
-                        tested_imgs_rates.append(line.split('\t')[0])
-            tested_imgs = []
+                print(rates_file)
+                with open(rates_file) as f:
+                    for line in f:
+                        if line.startswith("#"): continue
+                        tested_imgs_rates.append(line.split()[0])
+            
             for img in tested_imgs_rates:
-                if os.path.exists(os.path.join(visFolder, img+"_reconstructed")):
+                if os.path.exists(os.path.join(visFolder, img + (f"_epoch_{epoch:03d}" if epoch is not None else "") + "_reconstructed.npy")):
                     tested_imgs.append(img)
             if tested_imgs: print(f"Skipping {len(tested_imgs)} already tested images")
+        
+        if checkWithActualCompression:
+            if not tested_imgs:
+                with open(os.path.join(visFolder, "rates.txt"), 'w') as f:
+                    f.write("#This line is a comment. The first column is the filename, the second is the estimated rate, and the third is the actual rate\n")
 
     end = time.time()
-    list_name_and_rates = []
     with torch.no_grad():   # even though we are in eval mode this torch.no_grad() will additionally save some memory.
         for batch_id, input in enumerate(test_dataloader):
             # measure data loading time
             data_time.update(time.time() - end)
-
+            
+            test_ids = list(range(len(input["features"]))) # images inside batch to test
+            if skip_tested:
+                test_ids = [i for i in test_ids if common_utils.extract_filename(input["filename"][i]) not in tested_imgs]
+            
             if visFolder:
-                reconstructed_output = torch.empty(input["features"].size(), dtype=input["features"].dtype, device=torch.device("cpu"))
+                reconstructed_output = torch.empty((len(test_ids), *input["features"].size()[1:]), dtype=input["features"].dtype, device=torch.device("cpu"))
 
             if checkWithActualCompression:
-                total_bits_theoretical = torch.zeros(input["features"].size(0), dtype=torch.long, device=torch.device("cpu"))
-                total_bits_actual = torch.zeros(input["features"].size(0), dtype=torch.long, device=torch.device("cpu"))
+                total_bits_theoretical = torch.zeros(len(test_ids), dtype=torch.long, device=torch.device("cpu"))
+                total_bits_actual = torch.zeros(len(test_ids), dtype=torch.long, device=torch.device("cpu"))
 
-            for patch_id in range(n_patches):
-                dict_index = dict()
-                dict_weight = dict()
-                for r in list_res:
-                    if struct_loader.__class__.__name__ == "HealpixSdpaStructLoader":
-                        hops = max(2 if single_conv else 1, ar_hops if ar_single_conv else 1)
-                        if noPatching:
-                            dict_index[r], dict_weight[r], _ = struct_loader.getStruct(sampling_res=r, num_hops=hops, patch_res=None, patch_id=patch_id)
+            if test_ids:
+                for patch_id in range(n_patches):
+                    dict_index = dict()
+                    dict_weight = dict()
+                    for r in list_res:
+                        if struct_loader.__class__.__name__ == "HealpixSdpaStructLoader":
+                            hops = max(2 if single_conv else 1, ar_hops if ar_single_conv else 1)
+                            if noPatching:
+                                dict_index[r], dict_weight[r], _ = struct_loader.getStruct(sampling_res=r, num_hops=hops, patch_res=None, patch_id=patch_id)
+                            else:
+                                dict_index[r], dict_weight[r], _, _, _ = struct_loader.getStruct(sampling_res=r[0], num_hops=hops, patch_res=r[1], patch_id=patch_id)
                         else:
-                            dict_index[r], dict_weight[r], _, _, _ = struct_loader.getStruct(sampling_res=r[0], num_hops=hops, patch_res=r[1], patch_id=patch_id)
-                    else:
-                        if noPatching:
-                            dict_index[r], dict_weight[r] = struct_loader.getGraph(sampling_res=r, patch_res=None, num_hops=0, patch_id=patch_id)
-                        else:
-                            dict_index[r], dict_weight[r], _, _ = struct_loader.getGraph(sampling_res=r[0], patch_res=r[1], num_hops=0, patch_id=patch_id)
+                            if noPatching:
+                                dict_index[r], dict_weight[r] = struct_loader.getGraph(sampling_res=r, patch_res=None, num_hops=0, patch_id=patch_id)
+                            else:
+                                dict_index[r], dict_weight[r], _, _ = struct_loader.getGraph(sampling_res=r[0], patch_res=r[1], num_hops=0, patch_id=patch_id)
 
-                if noPatching:
-                    d = input["features"].to(device)
-                else:
-                    d = input["features"].narrow(dim=1, start=patch_id * nPix_per_patch, length=nPix_per_patch).to(device)
-
-                out_net = model(d, dict_index, dict_weight, sample_res, patch_res)
-                out_criterion = criterion(out_net, d)
-                loss_aux = model.aux_loss()
-                
-                if checkWithActualCompression:
-                    out_net['x_hat'].clamp_(0, 1)
-                    theoretical_rates = compute_theoretical_bits(out_net)
-                    total_bits_theoretical += theoretical_rates
-
-                    # output of real compression and decompression
-                    compressed = model.compress(d, dict_index, dict_weight, sample_res, patch_res)
-                    actual_rates = compute_actual_bits(compressed)
-                    total_bits_actual += actual_rates
-                    decompressed = model.decompress(compressed["strings"], compressed[ "shape"], dict_index, dict_weight, sample_res, patch_res)
-                    decompressed['x_hat'].clamp_(0, 1)
-
-                    diff = (out_net["x_hat"] - decompressed["x_hat"]).abs()
-                    diff_in_bits = (theoretical_rates - actual_rates).abs()
-                    print(f"Patch [{patch_id+1:03d}/{n_patches:03d}]")
-                    print(f"max difference={diff.max()}, min difference={diff.min()}")
-                    print(f"diff in bits={diff_in_bits}, ratio (compressed/training)={torch.div(actual_rates, theoretical_rates)}%", flush=True)
-                    
-                    isCloseReconstruction = torch.allclose(out_net["x_hat"], decompressed["x_hat"], atol=1e-06, rtol=0)
-                    if not isCloseReconstruction:
-                        warnings.warn("The output of decompressed image is not equal to image")
-                    isCloseBits = torch.allclose(theoretical_rates, actual_rates, atol=0, rtol=1e-2)
-                    if not isCloseBits:
-                        warnings.warn("The number of compressed bits is not equal to the number of bits computed in training phase")
-
-                aux_loss.update(loss_aux)
-                bpp.update(out_criterion['bpp'])
-                loss.update(out_criterion['loss'])
-                mse.update(out_criterion['mse'])
-
-                if visFolder:
                     if noPatching:
-                        reconstructed_output.copy_(out_net['x_hat'].detach().cpu())
+                        d = input["features"][test_ids,:].to(device)
                     else:
-                        reconstructed_output.narrow(dim=1, start=patch_id * nPix_per_patch, length=nPix_per_patch).copy_(out_net['x_hat'].detach().cpu())
+                        d = input["features"][test_ids,:].narrow(dim=1, start=patch_id * nPix_per_patch, length=nPix_per_patch).to(device)
+
+                    out_net = model(d, dict_index, dict_weight, sample_res, patch_res)
+                    out_criterion = criterion(out_net, d)
+                    loss_aux = model.aux_loss()
+                    
+                    if checkWithActualCompression:
+                        out_net['x_hat'].clamp_(0, 1)
+                        theoretical_rates = compute_theoretical_bits(out_net)
+                        total_bits_theoretical += theoretical_rates
+
+                        # output of real compression and decompression
+                        compressed = model.compress(d, dict_index, dict_weight, sample_res, patch_res)
+                        actual_rates = compute_actual_bits(compressed)
+                        total_bits_actual += actual_rates
+                        decompressed = model.decompress(compressed["strings"], compressed[ "shape"], dict_index, dict_weight, sample_res, patch_res)
+                        decompressed['x_hat'].clamp_(0, 1)
+
+                        diff = (out_net["x_hat"] - decompressed["x_hat"]).abs()
+                        diff_in_bits = (theoretical_rates - actual_rates).abs()
+                        print(f"Patch [{patch_id+1:03d}/{n_patches:03d}]")
+                        print(f"max difference={diff.max()}, min difference={diff.min()}")
+                        print(f"diff in bits={diff_in_bits}, ratio (compressed/training)={torch.div(actual_rates, theoretical_rates)}%", flush=True)
+                        
+                        isCloseReconstruction = torch.allclose(out_net["x_hat"], decompressed["x_hat"], atol=1e-06, rtol=0)
+                        if not isCloseReconstruction:
+                            warnings.warn("The output of decompressed image is not equal to image")
+                        isCloseBits = torch.allclose(theoretical_rates, actual_rates, atol=0, rtol=1e-2)
+                        if not isCloseBits:
+                            warnings.warn("The number of compressed bits is not equal to the number of bits computed in training phase")
+
+                    aux_loss.update(loss_aux)
+                    bpp.update(out_criterion['bpp'])
+                    loss.update(out_criterion['loss'])
+                    mse.update(out_criterion['mse'])
+
+                    if visFolder:
+                        if noPatching:
+                            reconstructed_output.copy_(out_net['x_hat'].detach().cpu())
+                        else:
+                            reconstructed_output.narrow(dim=1, start=patch_id * nPix_per_patch, length=nPix_per_patch).copy_(out_net['x_hat'].detach().cpu())
 
             # measure elapsed time
             batch_time.update(time.time() - end)
@@ -299,14 +311,16 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
             if (print_freq is not None) and ((batch_id+1) % print_freq == 0):
                 progress.display(batch_id+1)
 
-            if checkWithActualCompression:
-                for img_id in range(len(input["features"])):
-                    list_name_and_rates.append({"filename":common_utils.extract_filename(input["filename"][img_id]), "theoretical_rate":total_bits_theoretical[img_id].item(), "actual_rate":total_bits_actual[img_id].item()})
-
             if visFolder:
+                if checkWithActualCompression:
+                    with open(os.path.join(visFolder, "rates.txt"), 'a') as f:
+                        for i, img_id in enumerate(test_ids):
+                            img_name, bits_theoretical, bits_actual = common_utils.extract_filename(input["filename"][img_id]), total_bits_theoretical[i].item(), total_bits_actual[i].item()
+                            f.write(f"{img_name}\t{bits_theoretical}\t{bits_actual}\n")
+                
                 # d_test = input["features"].to(device)
                 # out_net_test = model(d_test)
-                for img_id in range(len(input["features"])):
+                for i, img_id in enumerate(test_ids):
                     filename_common = common_utils.extract_filename(input["filename"][img_id])
                     if not only_npy:
                         fileAddress_original = os.path.join(visFolder, filename_common + "_original.png")
@@ -316,7 +330,7 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                             plt.savefig(fileAddress_original, bbox_inches='tight', dpi=300)
                             plt.close()
 
-                    colors_reconstructed = reconstructed_output[img_id].detach().cpu().numpy()
+                    colors_reconstructed = reconstructed_output[i].detach().cpu().numpy()
                     filename_reconstructed = filename_common + (f"_epoch_{epoch:03d}" if epoch is not None else "") + "_reconstructed"
                     if not only_npy:
                         # Save in png mollview projection
@@ -330,12 +344,6 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                         img.save(os.path.join(visFolder, filename_reconstructed + "_color" + ".png"))
                     np.save(os.path.join(visFolder, filename_reconstructed + ".npy"), colors_rec_np)
                     plt.close()
-
-    if checkWithActualCompression and visFolder:
-        with open(os.path.join(visFolder, "rates.txt"), 'w') as f:
-            f.write("#This line is a comment. The first column is the filename, the second is the estimated rate, and the third is the actual rate\n")
-            for d in list_name_and_rates:
-                f.write(f"{d['filename']}\t{d['theoretical_rate']}\t{d['actual_rate']}\n")
 
     return {"loss": loss.avg, "aux_loss": aux_loss.avg, "bpp": bpp.avg, "mse": mse.avg}
 
