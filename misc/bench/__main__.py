@@ -2,7 +2,7 @@
 import argparse
 import json
 import multiprocessing as mp
-import sys
+import sys, os
 
 from collections import defaultdict
 from itertools import starmap
@@ -49,8 +49,8 @@ def collect(
     elif Path(dataset).is_file():
         with open(dataset, "r") as f: # take images given in file
             lines = f.read().splitlines()
-            root_dir = lines[1]
-            root_dir = Path('').joinpath(*root_dir.split('/'))
+            root_dir = lines[1].split('/')
+            root_dir = Path('' if root_dir[0] else os.sep).joinpath(*root_dir)
             img_names = lines[2:]
         for img_name in img_names:
             if img_name.endswith(IMG_EXTENSIONS):
