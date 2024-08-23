@@ -50,7 +50,7 @@ def collect(
         with open(dataset, "r") as f: # take images given in file
             lines = f.read().splitlines()
             root_dir = lines[1]
-            root_dir = Path('').joinpath(*root_dir.split(':'))
+            root_dir = Path('').joinpath(*root_dir.split('/'))
             img_names = lines[2:]
         for img_name in img_names:
             if img_name.endswith(IMG_EXTENSIONS):
