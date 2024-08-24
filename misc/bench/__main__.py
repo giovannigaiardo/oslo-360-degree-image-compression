@@ -181,7 +181,7 @@ def setup_common_args(parser):
         dest="qps",
         type=str,
         default="75",
-        help="list of quality/quantization parameter (default: %(default)s)",
+        help="list of quality/quantization parameter seperated by comma (default: %(default)s)",
     )
     parser.add_argument(
         "--metrics",
