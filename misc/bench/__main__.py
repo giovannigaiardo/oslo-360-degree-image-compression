@@ -165,7 +165,7 @@ def setup_common_args(parser):
         "--out-dir",
         dest="out_dir",
         type=str,
-        help="Path to directory where to store rates and metrics for each image (default: %(default)s)",
+        help="Path to directory where to store rates and metrics for each image",
     )
     parser.add_argument(
         "-j",
