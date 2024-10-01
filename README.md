@@ -1,5 +1,5 @@
 ## Introduction
-This is the PyTorch implementation of our paper "**OSLO: On-the-Sphere Learning for Omnidirectional images and its application to 360-degree image compression**" accepted in **IEEE Transactions on Image Processing**. In case of using this code, please cite our paper as mentioned in section [Citation](#citation). Some pretrained models and a few 360-degree images are provided in [oslo_data](https://gitlab.inria.fr/on-the-sphere-learning-for-omnidirectional-images-oslo/oslo_data.git). Note that in our paper we used  SUN360 equirectangular image database of size 9104×4552 for experiments, but the provided images in **oslo_data** repository are different from the SUN360 images.
+This is the PyTorch implementation of our paper "**OSLO: On-the-Sphere Learning for Omnidirectional images and its application to 360-degree image compression**" accepted in **IEEE Transactions on Image Processing** with the extensions of out paper "**OSLO-IC: On-the-Sphere Learned Omnidirectional Image Compression with Attention Modules and Spatial Context**" submitted to **ICASSP 2025**. In case of using this code, please cite our paper as mentioned in section [Citation](#citation). Some pretrained models and a few 360-degree images are provided in [oslo_data](https://gitlab.inria.fr/on-the-sphere-learning-for-omnidirectional-images-oslo/oslo_data.git). Note that in our paper we used  SUN360 equirectangular image database of size 9104×4552 for experiments, but the provided images in **oslo_data** repository are different from the SUN360 images.
 
 
 ## Prerequisites
@@ -13,11 +13,11 @@ pip install -r requirements.txt
 ## <a id="healpix-sampling"></a> HEALPix sampling 
 HEALPix (an acronym for Hierarchical Equal Area isoLatitude Pixelation) is an algorithm for pixelisation of the 2-sphere in which each pixel covers the same surface area as every other pixel. In HEALPix, the tessellation process begins by partitioning the spherical surface into 12 equal-area regions (base resolution). To have finer pixelization, each region is recursively divided into 2x2 equal-area sub-pixels until the desired resolution is reached.
 
-A Healpix tessellation is parametrized by a number, called NSIDE=2^(resolution), and the total number of pixels is equal to 12xNSIDE^(2)=12x2^(resolution)x2^(resolution).
+A Healpix tessellation is parametrized by a number, called $N_\mathrm{side}=2^r$, and the total number of pixels is equal to $12\cdot N_\mathrm{side}^2=12\cdot 4^r$ with resolution $r$.
 
-By construction, each pixel in HEALPix has eight adjacent neighbors (structured in a diamond pattern), except for 24 pixels that have seven neighbors (for any resolution higher than the base resolution). The orientation of neighboring points with the central point is almost fixed all over the sphere. Each neighbor can be identified by its relative direction to the central pixel: SW, W, NW, N, NE, E, SE, and S. 
+By construction, each pixel in HEALPix has eight adjacent neighbors (structured in a diamond pattern), except for 24 pixels that have seven neighbors located at the intersection of polar base tiles with equatorial tiles (for any resolution higher than the base resolution). The orientation of neighboring points with the central point is almost fixed all over the sphere. Each neighbor can be identified by its relative direction to the central pixel: SW, W, NW, N, NE, E, SE, and S. 
 
-## <a id="step-1"></a> Step 1: Sampling from Equirectangular images
+## <a id="step-1"></a> Step 1: Sampling from Equirectangular Images
 In the first step, the equirectangular images must be sampled according to HEALPix sampling. For that, use `generate_healpix_samples_and_split_to_train_and_test.py`. The script samples the sphere and at the same time it splits the dataset into train, validation, and test sets. For example:
 
 ```
@@ -29,17 +29,18 @@ The script generates the sampled files in numpy `.npy` format. It also generates
 
 
 * `[-i|--image-dir]`: Directory of equirectangular images
-* `[-e|--image-ext]`: image type (accepted values are ["jpg", "jpeg", "png", "tiff"])
+* `[-e|--image-ext]`: Image type (accepted values are ["jpg", "jpeg", "png", "tiff"])
 * `[-r|--healpix-res]`: Resolution of HEALPix for sampling (see [HEALPix sampling](#healpix-sampling)).
 * `[-s|--run-healpix-sampling]`: Runs HEALPix sampling. Otherwise, it only splits the dataset into train/test/validation sets).
 * `[-o|--out-dir]`: Output directory where the healpix sampling are stored in numpy arrays.
 * `[-t|--ratio-train-data]`: Ratio of data that will be considered as training data.
 * `[-v|--ratio-validation-data]`: Ratio of data that will be considered as validation data.
 
-## <a id="step-2"></a> Step 2: Neighboring structure
-Now you need to create a structure that determines the neighboring of each pixel. Each pixel in HEALPix has eight adjacent neighbors and each neighbor can be identified by its relative direction to the central pixel: SW, W, NW, N, NE, E, SE, and S. This structure can be defined using `generate_and_save_healpix_sdpa_struct.py`. For example:
+## <a id="step-2"></a> Step 2: Neighboring Structure
+Now you need to create a structure that determines the neighboring of each pixel. Each pixel in HEALPix has eight adjacent neighbors and each neighbor can be identified by its relative direction to the central pixel: SW, W, NW, N, NE, E, SE, and S. This structure can be defined using `generate_and_save_healpix_oslo_struct.py`. For example:
+
 ```
-python ./generate_and_save_healpix_oslo_struct.py -o ../oslo_data/neighbor_structure -hr 10 -pr 8
+python ./generate_and_save_healpix_oslo_struct.py -o ../oslo_data/neighbor_structure -hr 10 -pr 8 -nh 1
 ```
 
 **Arguments description**:
@@ -47,8 +48,9 @@ python ./generate_and_save_healpix_oslo_struct.py -o ../oslo_data/neighbor_struc
 * `[-o|--out-dir]`: Directory to save structures.
 * `[-hr|--healpix-res]`: Resolution of HEALPix sampling.
 * `[-pr|--patch-res]`: Resolution of the HEALPix patches.
+* `[-nh|--num-hops]`: Neighborhood size (n-hop neighborhood). Default is 1. If >1, use `[-gd|--grid-dir]` to define the directory path containing grid files (can also be used to speed up neighborhood calculation for 1-hop neighborhoods).
 
-**Note**: In our paper we used the following values for the pair `(-hr, -pr)`: `{(10, 8), (9, 7), (8, 6), (7, 5), (6, 4), (5, 3), (4, 2)}`. For the fist element in the set, i.e., `(10, 8)`, `hr=10` determines the input resolution of HEALPix images which is equivalent to 12x2^(10)x2^(10)=12582912 pixels (a resolution almost equal to 4K for 2D equirectangular images), and `pr=8`determines the patch size of `2^(8)x2^(8)=256x256` as it is suggested in [[1]](#1). The remaining pairs in the set refer to downsampled healpix resolution and their corresponding patch size used in auto-encoder architectures explained in [[1]](#1), [[2]](#2). So, to construct the rest we do:
+**Note**: In our paper we used the following values for the pair `(-hr, -pr)`: `{(10, 8), (9, 7), (8, 6), (7, 5), (6, 4), (5, 3), (4, 2)}`. For the fist element in the set, i.e., `(10, 8)`, `hr=10` determines the input resolution of HEALPix images which is equivalent to $N_\mathrm{pix}=12\cdot 4^{10}=12,582,912$ pixels (a resolution almost equal to 4K for 2D equirectangular images), and `pr=8`determines the patch resolution of $2^8\times 2^8=256\times 256$ as it is suggested in [[Ballé2017]](#balle2017). The remaining pairs in the set refer to downsampled healpix resolution and their corresponding patch size used in auto-encoder architectures explained in [[Ballé2017]](#balle2017), [[Ballé2018]](#balle2018). So, to construct the rest we do:
 
 ```
 python ./generate_and_save_healpix_oslo_struct.py -o ../oslo_data/neighbor_structure -hr 9 -pr 7
@@ -59,21 +61,25 @@ python ./generate_and_save_healpix_oslo_struct.py -o ../oslo_data/neighbor_struc
 python ./generate_and_save_healpix_oslo_struct.py -o ../oslo_data/neighbor_structure -hr 4 -pr 2
 ```
 
-**Side Note**: If you want to create DeepSphere graph structure as explained in [[3]](#3), which results in less expressive isotropic convolutional filters, you can use script `generate_and_save_healpix_deepsphere_graph.py` which has almost similar arguments.
+**Side Note**: If you want to create DeepSphere graph structure as explained in [[Perraudin2019]](#perraudin2019), which results in less expressive isotropic convolutional filters, you can use script `generate_and_save_healpix_deepsphere_graph.py` which has almost similar arguments.
 
 ## Step 3: Training
-The training is done using `main_sphere_compression.py` script. Two architectures were implemented in this script: Factorized prior [[1]](#1) and scale hyperprior [[2]](#2). For example, to use scale hyperprior architecture, one can use it as follows:
+The training is done using `main_sphere_compression.py` script. Three architectures were implemented in this script: Factorized prior [[Ballé2017]](#balle2017), scale hyperprior [[Ballé2018]](#balle2018) and mean and scale hyperprior [[Minnen2018]](#minnen2018) with optional spatial context model [[Minnen2018]](#minnen2018), attention modules [[Cheng2020]](#cheng2020) and residual blocks instead of GDN/IGDN layers [[He2022]](#he2022). For example, to use mean and scale hyperprior architecture with attention modules, context model, residual blocks as nonlinearities, and transposed convolution as unpooling, one can use it as follows:
 
 ```
-python ./main_sphere_compression.py --gpu -m SphereScaleHyperprior -nd ../oslo_data/neighbor_structure -i ../oslo_data/Healpix_res_10/train.txt -o ../oslo_data/scaleHyperprior_lambda0.0018 --lambda 0.0018 -q 1 --dataloader-num-workers 2 -bst 10 --checkpoint-interval 10 --no-scheduler
-``` 
+python ./main_sphere_compression.py --gpu -m SphereMeanScaleHyperprior -at -cm autoregressive -nl RB -upf SDPAConvTransposed -nd ../oslo_data/neighbor_structure -i ../oslo_data/Healpix_res_10/train.txt -o ../oslo_data/meanScaleHyperprior_lambda_0.0018 --lambda 0.0018 -q 1 --dataloader-num-workers 2 -bst 10 --checkpoint-interval 10
+```
+
 **Note**: If you get `segmentation fault (core dumped)` while running the training, please double check that the torch version is compatible with `torch_geometric` ([PyG](https://pytorch-geometric.readthedocs.io/en/latest/notes/installation.html)) version.
 
 **Arguments description**:
 
 * `[-g|--gpu]`: Run on with GPU (cuda). If GPU is not available remove this argument.
-* `[-gid|--gpu_id]`: Choose GPU device by its index. --gpu has to be set. Default is -1 (cuda).
-* `[-m|--model]`: Architecture to use which must be either **SphereFactorizedPrior** or **SphereFactorizedPrior**.
+* `[-m|--model]`: Architecture to use which must be one of: **SphereFactorizedPrior**, **SphereFactorizedPrior** or **SphereMeanScaleHyperprior**.
+* `[-at|--attention]`: Use attention modules.
+* `[-cm|--context-model]`: Which context model to use. If set, must be either **autoregressive** (standard) or **full** (not masked, thus not causal and just for reference).
+* `[-nl|--nonlinearity]`: Which nonlinearity to use. Must be either **GDN** for (inverse) generalized divisive normalization or **RB** for residual blocks.
+* `[-upf|--unpool-func]`: Which unpool function to use. Must be one of: **pixel_shuffle** (Default, baseline implementation), **SDPAConvTransposed** (recommended, lower number of trainable parameters), **nearest**, **linear**, **bilinear**, **bicubic**, **trilinear**.
 * `[-i|--train-data]`: Path of the text file containing location of train images in HEALPix format (Created in [step 1](#step-1)).
 * `[-nd|--neighbor-struct-dir]`: Path to the neighboring structure (Created in [step 2](#step-2)).
 * `[-o|--out-dir]`: Path to the output directory to save model and results.
@@ -87,12 +93,13 @@ python ./main_sphere_compression.py --gpu -m SphereScaleHyperprior -nd ../oslo_d
 You can define a validation set during training to have an scheduler to reduce the learning rate based on the loss value on the validation set.
 
 ```
-python ./main_sphere_compression.py --gpu -m SphereScaleHyperprior -nd ../oslo_data/neighbor_structure -i ../oslo_data/Healpix_res_10/train.txt -v ../oslo_data/Healpix_res_10/validation.txt -o ../oslo_data/scaleHyperprior_lambda0.0018 --lambda 0.0018 -q 1 --dataloader-num-workers 2 -bst 10 -bsvt 10 --checkpoint-interval 1 --scheduler-patience 20
+python ./main_sphere_compression.py --gpu -m SphereMeanScaleHyperprior -at -cm autoregressive -nl RB -upf SDPAConvTransposed -nd ../oslo_data/neighbor_structure -i ../oslo_data/Healpix_res_10/train.txt -v ../oslo_data/Healpix_res_10/validation.txt --validation-start 801 -o ../oslo_data/meanScaleHyperprior_lambda_0.0018 --lambda 0.0018 -q 1 --dataloader-num-workers 2 -bst 10 -bsvt 10 --checkpoint-interval 1 --scheduler-patience 10
 ``` 
 
 **Additional Arguments**:
 
 * `[-v|--validation-data]`: Path to the text file containing location of the validation images in HEALPix format (Created in [step 1](#step-1)).
+* `[--validation-start]`: Epoch, in which to start validation. Default is 801 for 1000 epochs (first 800 epochs will have constant learning rate).
 * `[-bsvt|--batch-size-valtest]`: Batch size for validation and test datasets.
 * `[--scheduler-patience]`: Patience in terms of number of epochs for scheduler ReduceLROnPlateau.
 
@@ -103,13 +110,13 @@ python ./main_sphere_compression.py --gpu -m SphereScaleHyperprior -nd ../oslo_d
 For example, to load the checkpoint of epoch 800:
 
 ```
-python ./main_sphere_compression.py --gpu -m SphereScaleHyperprior -nd ../oslo_data/neighbor_structure -i ../oslo_data/Healpix_res_10/train.txt -v ../oslo_data/Healpix_res_10/validation.txt -o ../oslo_data/scaleHyperprior_lambda0.0018 --lambda 0.0018 -q 1 --dataloader-num-workers 2 -bst 10 -bsvt 10 --checkpoint-interval 1 --scheduler-patience 20 --checkpoint-file ../oslo_data/scaleHyperprior_lambda0.0018/checkpoint_800.pth.tar
+python ./main_sphere_compression.py --gpu -m SphereMeanScaleHyperprior -at -cm autoregressive -nl RB -upf SDPAConvTransposed -nd ../oslo_data/neighbor_structure -i ../oslo_data/Healpix_res_10/train.txt -v ../oslo_data/Healpix_res_10/validation.txt -o ../oslo_data/meanScaleHyperprior_lambda_0.0018 --lambda 0.0018 -q 1 --dataloader-num-workers 2 -bst 10 -bsvt 10 --checkpoint-interval 1 --scheduler-patience 10 --checkpoint-file ../oslo_data/meanScaleHyperprior_lambda_0.0018/checkpoint_800.pth.tar
 ``` 
 
-**Side note**:  The script can be used to compress images using DeepSphere architecture [[3]](#3), which results in less expressive isotropic convolutional filters due to the use of graph convolution. To compress a HEALPix image using DeepSphere, one can use the following script with arguments `-pf max_pool -upf pixel_shuffle -c ChebConv -w gaussian`:
+**Side note**:  The script can be used to compress images using DeepSphere architecture [[Perraudin2019]](#perraudin2019), which results in less expressive isotropic convolutional filters due to the use of graph convolution. To compress a HEALPix image using DeepSphere, one can use the following script with arguments `-pf max_pool -upf pixel_shuffle -c ChebConv -w gaussian`:
 
 ```
-python ./main_sphere_compression.py --gpu -m SphereScaleHyperprior -nd ../oslo_data/neighbor_structure -i ../oslo_data/Healpix_res_10/train.txt -v ../oslo_data/Healpix_res_10/validation.txt -o ../oslo_data/DeepSphere_lambda0.0018 --lambda 0.0018 -q 1 --dataloader-num-workers 2 -bst 10 -bsvt 10 -pf max_pool -upf pixel_shuffle -c ChebConv -w gaussian --checkpoint-interval 1 --scheduler-patience 20 --checkpoint-file ../oslo_data/DeepSphere_lambda0.0018/checkpoint_800.pth.tar 
+python ./main_sphere_compression.py --gpu -m SphereScaleHyperprior -nd ../oslo_data/neighbor_structure -i ../oslo_data/Healpix_res_10/train.txt -v ../oslo_data/Healpix_res_10/validation.txt -o ../oslo_data/DeepSphere_lambda_0.0018 --lambda 0.0018 -q 1 --dataloader-num-workers 2 -bst 10 -bsvt 10 -pf max_pool -upf pixel_shuffle -c ChebConv -w gaussian --checkpoint-interval 1 --scheduler-patience 10 --checkpoint-file ../oslo_data/DeepSphere_lambda_0.0018/checkpoint_800.pth.tar 
 ```
 Note that to use the above-mentioned script for DeepSphere, the graph structures must be created using `generate_and_save_healpix_deepsphere_graph.py` and saved in `../oslo_data/neighbor_structure`.
 
@@ -117,30 +124,30 @@ Note that to use the above-mentioned script for DeepSphere, the graph structures
 The same `main_sphere_compression.py` script can be used to evaluate a trained model on the test dataset. The trained model can be loaded using `[--checkpoint-file]`. For example, to evaluate a `FactorizePrior` trained model we can use:
 
 ```
-python ./main_sphere_compression.py --gpu -m SphereFactorizedPrior -nd ../oslo_data/neighbor_structure -t ../oslo_data/Healpix_res_10/test.txt -o ../oslo_data/factorizedPrior_lambda0.0932 --lambda 0.0932 -q 7 --dataloader-num-workers 2 -bsvt 10 --checkpoint-file ../oslo_data/checkpoints/factorizedPrior/factorizedPrior_lambda_0.0932_q_7.pth.tar --foldername-valtest reconstruction
+python ./main_sphere_compression.py --gpu -m SphereFactorizedPrior -nd ../oslo_data/neighbor_structure -t ../oslo_data/Healpix_res_10/test.txt -o ../oslo_data/factorizedPrior_lambda_0.0932 --lambda 0.0932 -q 7 --dataloader-num-workers 2 -bsvt 10 --checkpoint-file ../oslo_data/checkpoints/factorizedPrior/factorizedPrior_lambda_0.0932_q_7.pth.tar --foldername-valtest reconstruction
 ``` 
 
 **Additional Arguments**:
 
 * `[--foldername-valtest]`: folder name (created in the address specified by `-o` argument) in which the reconstructed files are stored in `.npy` format. Note that
  
-	- In addition to the reconstructed format in `.npy`, the **grayscale** Mollweide projection of the reconstructed HEALPix files are stored in `png` format for visualization.
+	- In addition to the reconstructed format in `.npy`, the **grayscale** Mollweide projection of the reconstructed HEALPix files are stored in `png` format for visualization. This can optionally be avoided to save memory by setting `[--only-npy-valtest]`.
 	- Also, the rate of each file is written in `rates.txt`. In this file, for each image the theoretical (second column) and actual rates (third column) are written. Due to some inefficiency from the entropy coder and also some implementation details there is a slight difference between the actual and theoretical rates.
 
 
 **Note**: The `lambda` and `quality` values must match with the values used during training and the checkpoint is saved with. For example, by changing `lambda` value to 0.0009, the `quality` is changed to 1 as follows:
 
 ```
-python ./main_sphere_compression.py --gpu -m SphereFactorizedPrior -nd ../oslo_data/neighbor_structure -t ../oslo_data/Healpix_res_10/test.txt -o ../oslo_data/factorizedPrior_lambda0.0009 --lambda 0.0009 -q 1 --dataloader-num-workers 2 -bsvt 10 --checkpoint-file ../oslo_data/checkpoints/factorizedPrior/factorizedPrior_lambda_0.0009_q_1.pth.tar --foldername-valtest reconstruction
+python ./main_sphere_compression.py --gpu -m SphereFactorizedPrior -nd ../oslo_data/neighbor_structure -t ../oslo_data/Healpix_res_10/test.txt -o ../oslo_data/factorizedPrior_lambda_0.0009 --lambda 0.0009 -q 1 --dataloader-num-workers 2 -bsvt 10 --checkpoint-file ../oslo_data/checkpoints/factorizedPrior/factorizedPrior_lambda_0.0009_q_1.pth.tar --foldername-valtest reconstruction
 ``` 
 
-**Note**: In the experiments explained in our paper, we chose the values for the pair `(lambda, quality)` from the following set: `{(0.0005, 1), (0.0009, 1), (0.0018, 1), (0.0035, 2), (0.0067, 3), (0.0130, 4), (0.0250, 5), (0.0483, 6), (0.0932, 7), (0.1800, 8)}`. 
+**Note**: In the experiments explained in our paper, we chose the values for the pair `(lambda, quality)` from the following set: `{(0.0005, 1), (0.0009, 1), (0.0018, 1), (0.0035, 2), (0.0067, 3), (0.0130, 4), (0.0250, 5), (0.0483, 6), (0.0932, 7), (0.1800, 8)}` and skipped `{(0.0009, 1), (0.0035, 2)}` in case of 8 RD points. 
 
-## Computing Spherical BD-rates
+## Computing Spherical BD-Rates
 Script `compute_spherical_psnr.py` is provided in `misc` folder to compute rate-spherical BD-rates. Spherical PSNR (S-PSNR) and Weighted to Spherically uniform PSNR (WS-PSNR) are implemented as the objective quality evaluation. The script must be called as follows:
 
 ```
-python ./misc/compute_spherical_psnr.py --original-dir ../oslo_data/images_equirectangular --original-ext jpg --projection-original erp -t ../oslo_data/Healpix_res_10/test.txt --test-files-prefix healpix_sampling_res_10_ --reconstruction-dir ../oslo_data/factorizedPrior_lambda0.0009 --reconstruction-subfolder reconstruction --reconstruction-ext npy --reconstruction-prefix healpix_sampling_res_10_ --reconstruction-suffix _reconstructed --projection healpix --rate-prefix healpix_sampling_res_10_ --sphere-points ./misc/sphere_655362.txt
+python ./misc/compute_spherical_psnr.py --original-dir ../oslo_data/images_equirectangular --original-ext jpg --projection-original erp -t ../oslo_data/Healpix_res_10/test.txt --test-files-prefix healpix_sampling_res_10_ --reconstruction-dir ../oslo_data/factorizedPrior_lambda_0.0009 --reconstruction-subfolder reconstruction --reconstruction-ext npy --reconstruction-prefix healpix_sampling_res_10_ --reconstruction-suffix _reconstructed --projection healpix --rate-prefix healpix_sampling_res_10_ --sphere-points ./misc/sphere_655362.txt
 ```
 
 **Additional Arguments**:
@@ -198,11 +205,21 @@ If you use this project, please cite our relevant publication:
 
 
 ## References
-<a id="1">[1]</a> 
-J. Ballé, V. Laparra, and E. P. Simoncelli, “End-to-end optimized image compression,” in International Conference on Learning Representations (ICLR), 2017.
+<a id="balle2017">[Ballé2017]</a> 
+J. Ballé, V. Laparra, and E. P. Simoncelli, “End-to-end optimized image compression,” in *International Conference on Learning Representations (ICLR)*, 2017.
 
-<a id="2">[2]</a> 
-J. Ballé, D. Minnen, S. Singh, S. J. Hwang, and N. Johnston, “Variational image compression with a scale hyperprior,” in International Conference on Learning Representations (ICLR), 2018.
+<a id="balle2018">[Ballé2018]</a> 
+J. Ballé, D. Minnen, S. Singh, S. J. Hwang, and N. Johnston, “Variational image compression with a scale hyperprior,” in *International Conference on Learning Representations (ICLR)*, 2018.
 
-<a id="2">[3]</a> 
-N. Perraudin, M. Defferrard, T. Kacprzak, and R. Sgier, “DeepSphere: Efficient spherical convolutional neural network with HEALPix sampling for cosmological applications,” Astronomy and Computing, vol. 27, pp. 130–146, Apr. 2019
+<a id="perraudin2019">[Perraudin2019]</a> 
+N. Perraudin, M. Defferrard, T. Kacprzak, and R. Sgier, “DeepSphere: Efficient spherical convolutional neural network with HEALPix sampling for cosmological applications,” *Astronomy and Computing*, vol. 27, pp. 130–146, Apr. 2019.
+
+<a id="minnen2018">[Minnen2018]</a> 
+D. Minnen, J. Ballé, and G. D Toderici, “Joint autoregressive and hierarchical priors for learned image compression,” in *Proc. Advances in Neural Information Processing Systems (NeurIPS)*, vol. 31, pp. 10771–10780, Dec. 2018.
+
+<a id="cheng2020">[Cheng2020]</a>
+Z. Cheng, H. Sun, M. Takeuchi, and J. Katto, “Learned image compression with discretized gaussian mixture likelihoods and attention modules,” in *Proc. IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)*, Jun. 2020.
+
+<a id="he2022">[He2022]</a>
+D. He, Z. Yang, W. Peng, R. Ma, H. Qin, and Y. Wang, “Elic: Efficient learned image compression with unevenly grouped space-channel contextual adaptive coding,” in *Proc. IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)*, Jun. 2022.
+
