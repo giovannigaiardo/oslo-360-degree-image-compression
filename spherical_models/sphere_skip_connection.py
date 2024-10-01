@@ -86,7 +86,7 @@ class SphereSkipConnection(torch.nn.Module):
             return (x * alpha.unsqueeze(-1)).sum(dim=1)
 
     def __repr__(self):
-        return '{}({})'.format(self.__class__.__name__, self.mode)
+        return f'{self.__class__.__name__}({self.mode})'
 
 
 if __name__ == '__main__':

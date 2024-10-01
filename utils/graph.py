@@ -1,7 +1,6 @@
 import numpy as np
 
 def k_hop_nodes(node_idx, num_hops, edge_index, relabel_nodes=False, num_nodes=None, flow='source_to_target'):
-
     if num_nodes is None:
         num_nodes = edge_index.max() + 1
 
@@ -15,7 +14,7 @@ def k_hop_nodes(node_idx, num_hops, edge_index, relabel_nodes=False, num_nodes=N
     edge_mask = np.empty(len(dst), dtype=bool)
 
     subsets = [np.array([node_idx]).flatten()]
-    nodes_at_kth_hop = [None] * num_hops
+    nodes_at_kth_hop = [[]] * num_hops
 
 
     for h in range(num_hops):
@@ -221,7 +220,6 @@ def norm_GCNConv(edge_index, num_nodes=None, edge_weight=None, improved=False, d
 
 
 def norm_ChebConv(edge_index, num_nodes=None, edge_weight=None, normalization='sym', lambda_max=None, dtype=None):
-
     if edge_weight is None:
         edge_weight = np.ones((edge_index.shape(1),), dtype=dtype)
 

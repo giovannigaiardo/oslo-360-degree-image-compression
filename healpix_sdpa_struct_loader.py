@@ -3,10 +3,10 @@ import torch
 import numpy as np
 import healpy as hp
 from utils import healpix as hp_utils
+# pyright: reportGeneralTypeIssues=warning
 
 class HealpixSdpaStructLoader:
-    def __init__(self, weight_type, use_geodesic, use_4connectivity, normalization_method, cutGraphForPatchOutside, load_save_folder=None):
-
+    def __init__(self, weight_type, use_geodesic, use_4connectivity, normalization_method, cutGraphForPatchOutside, load_save_folder=None, grid_folder=None):
         self.weight_type = weight_type
         self.use_geodesic = use_geodesic
         self.use_4connectivity = use_4connectivity
@@ -14,22 +14,25 @@ class HealpixSdpaStructLoader:
         self.folder = load_save_folder
         self.normalization_method = normalization_method
         self.cutGraph = cutGraphForPatchOutside
+        self.grid_folder = grid_folder
+        self.from_grid = False
+        if self.grid_folder and ((use_4connectivity, use_geodesic, weight_type)==(False, True, 'identity')):
+            self.from_grid = True # grid only used for n_hop > 1
         if self.folder:
             os.makedirs(self.folder, exist_ok=True)
 
-    def getStruct(self, sampling_res, num_hops, patch_res=None, patch_id=None):
-
+    def getStruct(self, sampling_res, num_hops, patch_res=None, patch_id=-1) -> tuple:
         if (num_hops is None) or (num_hops <= 0):
             num_hops = 1
 
         if self.folder:
-            filename = "sdpa_{}_{}_{}_{}_{}_{}".format(self.weight_type, self.normalization_method, self.use_geodesic, self.use_4connectivity, sampling_res, num_hops)
-            if patch_res:
-                filename = filename + "_{}_{}_{}".format(patch_res, patch_id, self.cutGraph)
+            filename = f"sdpa_{self.weight_type}_{self.normalization_method}_{self.use_geodesic}_{self.use_4connectivity}_{sampling_res}_{num_hops}"
+            if patch_res is not None:
+                filename += f"_{patch_res}_{patch_id}_{self.cutGraph}"
             filename += ".pth"
             file_address = os.path.join(self.folder, filename)
             if os.path.isfile(file_address):
-                # print("Loading file {}".format(file_address))
+                # print(f"Loading file {file_address}")
                 data_dict = torch.load(file_address)
                 index = data_dict.get("index", None)
                 weight = data_dict.get("weight", None)
@@ -43,17 +46,28 @@ class HealpixSdpaStructLoader:
         if patch_res is None:
             nside = hp.order2nside(sampling_res)  # == 2 ** sampling_resolution
             nPix = hp.nside2npix(nside)
-            pixel_id = np.arange(0, nPix, dtype=np.int)
+            pixel_id = np.arange(0, nPix, dtype=int)
 
-            index, weight, valid_neighbors = hp_utils.k_hop_healpix_weightmatrix(resolution=sampling_res,
-                                                                                 weight_type=self.weight_type,
-                                                                                 use_geodesic=self.use_geodesic,
-                                                                                 use_4=self.use_4connectivity,
-                                                                                 nodes_id=pixel_id,
-                                                                                 dtype=np.float32,
-                                                                                 nest=self.isNest,
-                                                                                 num_hops=num_hops,
-                                                                                 )
+            if num_hops > 1 and self.from_grid:
+                fp_grid = os.path.join(self.grid_folder, f"healpix_grid_resolution_{sampling_res}.npz") # pyright: ignore
+                index, weight, valid_neighbors = hp_utils.k_hop_healpix_weightmatrix_from_grid(
+                                                                                            fp_grid=fp_grid,
+                                                                                            resolution=sampling_res,
+                                                                                            nodes_id=pixel_id,
+                                                                                            dtype=torch.float32,
+                                                                                            num_hops=num_hops,
+                                                                                            )
+            else:
+                index, weight, valid_neighbors = hp_utils.k_hop_healpix_weightmatrix(
+                                                                                resolution=sampling_res,
+                                                                                weight_type=self.weight_type,
+                                                                                use_geodesic=self.use_geodesic,
+                                                                                use_4=self.use_4connectivity,
+                                                                                nodes_id=pixel_id,
+                                                                                dtype=np.float32,
+                                                                                nest=self.isNest,
+                                                                                num_hops=num_hops,
+                                                                                )
             # print("weights before=", weight[:10,:])
             # print("valid neighbor before=", valid_neighbors[:10, :])
             index, weight = self.__normalize(index, weight, valid_neighbors, self.normalization_method)
@@ -65,7 +79,7 @@ class HealpixSdpaStructLoader:
             # index[~valid_neighbors] = 0
             # weight[~valid_neighbors] = 0
             if self.folder:
-                print("Saving file {}".format(file_address))
+                print(f"Saving file {file_address}")
                 torch.save({"index": index, "weight": weight, "mask_valid": valid_neighbors}, file_address)
 
             return index, weight, valid_neighbors
@@ -77,7 +91,7 @@ class HealpixSdpaStructLoader:
         self.normalization_method = tmp_norm # return back to the original normalization
 
         n_patches, nPix_per_patch = self.getPatchesInfo(sampling_res, patch_res)
-        assert patch_id >=0 and patch_id < n_patches, "patch_id={} is not in valid range [0, {})".format(patch_id, n_patches)
+        assert (patch_id >=0) and (patch_id < n_patches), f"patch_id={patch_id} is not in valid range [0, {n_patches})"
 
         # https://github.com/rusty1s/pytorch_geometric/issues/1205
         # https://github.com/rusty1s/pytorch_geometric/issues/973
@@ -97,7 +111,7 @@ class HealpixSdpaStructLoader:
             tmp_valid = valid_neighbors.narrow(dim=0, start=nPix_per_patch * patch_id, length=nPix_per_patch).clone().detach()
             nodes, inv = index.narrow(dim=0, start=nPix_per_patch * patch_id, length=nPix_per_patch)[tmp_valid].unique(return_inverse=True)
             mapping = (nodes.unsqueeze(1) == interested_nodes).nonzero()[:, 0]
-            index  = index.index_select(dim=0, index= nodes)
+            index  = index.index_select(dim=0, index=nodes)
             weight = weight.index_select(dim=0, index=nodes)
             valid_neighbors = torch.zeros(len(nodes), valid_neighbors.size(1), dtype=torch.bool)
             valid_neighbors[mapping, :] = tmp_valid
@@ -112,7 +126,7 @@ class HealpixSdpaStructLoader:
         # weight[~valid_neighbors] = 0
 
         if self.folder:
-            print("Saving file {}".format(file_address))
+            print(f"Saving file {file_address}")
             torch.save({"index": index,
                         "weight": weight,
                         "mask_valid": valid_neighbors,
@@ -161,7 +175,7 @@ class HealpixSdpaStructLoader:
         assert patch_res <= sampling_res, "patch_res can not be greater than sampling_res"
         nside = hp.order2nside(sampling_res)  # == 2 ** sampling_resolution
 
-        if patch_res is None or patch_res < 0:   # Negative value means that the whole sphere is desired
+        if (patch_res is None) or (patch_res < 0):   # Negative value means that the whole sphere is desired
             return 1, hp.nside2npix(nside)
 
         patch_width = hp.order2nside(patch_res)
@@ -171,7 +185,7 @@ class HealpixSdpaStructLoader:
         return n_patches, nPix_per_patch
 
 
-    def getLayerStructUpsampling(self, scaling_factor_upsampling, hop_upsampling, resolution, patch_resolution=None, patch_id=None, inputHopFromDownsampling=None):
+    def getLayerStructUpsampling(self, scaling_factor_upsampling, hop_upsampling, resolution, patch_resolution=None, patch_id=-1, inputHopFromDownsampling=None):
         # print("starting unsampling graph construction", flush=True)
         assert len(scaling_factor_upsampling)==len(hop_upsampling), "list size for scaling factor and hop numbers must be equal"
         nconv_layers = len(scaling_factor_upsampling)
@@ -180,7 +194,7 @@ class HealpixSdpaStructLoader:
         list_patch_res_conv[0] = patch_resolution
 
         patching = False
-        if all(v is not None for v in [patch_resolution, patch_id]) and (patch_resolution > 0):
+        if (patch_resolution is not None) and (patch_id != -1) and (patch_resolution > 0):
             patching = True
 
         for l in range(1, nconv_layers):
@@ -283,8 +297,7 @@ class HealpixSdpaStructLoader:
                 "output_sampling_res": highest_sampling_res, "output_patch_res": highest_patch_res}
 
 
-    def getLayerStructs(self, scaling_factor_downsampling, hop_downsampling, scaling_factor_upsampling, hop_upsampling, upsampled_resolution, patch_upsampled_resolution=None, patch_id=None):
-
+    def getLayerStructs(self, scaling_factor_downsampling, hop_downsampling, scaling_factor_upsampling, hop_upsampling, upsampled_resolution, patch_upsampled_resolution=None, patch_id=-1):
         assert len(scaling_factor_downsampling) == len(hop_downsampling), "number of layers between scale factor and hops must be equal"
         nlayers_downsampling = len(scaling_factor_downsampling)
 
@@ -292,7 +305,7 @@ class HealpixSdpaStructLoader:
 
 
         patching = False
-        if all(v is not None for v in [patch_upsampled_resolution, patch_id]) and (patch_upsampled_resolution > 0):
+        if (patch_upsampled_resolution is not None) and (patch_id != -1) and (patch_upsampled_resolution > 0):
             patching = True
 
         list_downsampling_res_conv, list_downsampling_patch_res_conv = [[None] * nlayers_downsampling for i in range(2)]
@@ -353,7 +366,7 @@ class HealpixSdpaStructLoader:
                 if list_downsampling_res_conv[l] != list_downsampling_res_conv[l + 1]:
                     l_first = next((i for i in reversed(range(l + 1)) if list_downsampling_res_conv[l] != list_downsampling_res_conv[i]), -1) + 1
                     aggregated_K = np.sum(hop_downsampling[l_first:l + 1])  # casacde of conv layers at the same resolution has an effective hop equal to sum of each hop
-                    index, weight, _, _, _ = self.getStruct(sampling_res=list_downsampling_res_conv[l], num_hops= aggregated_K, patch_res=list_downsampling_patch_res_conv[l], patch_id=patch_id)
+                    index, weight, _, _, _ = self.getStruct(sampling_res=list_downsampling_res_conv[l], num_hops=aggregated_K, patch_res=list_downsampling_patch_res_conv[l], patch_id=patch_id)
                     list_index_downsampling[l_first], list_weight_downsampling[l_first] = index, weight
 
 

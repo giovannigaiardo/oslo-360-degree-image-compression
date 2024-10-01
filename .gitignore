@@ -2,3 +2,5 @@
 # comment: ** includes /
 *__pycache__*
 *.idea*
+sandbox.*
+vis_healpix.*

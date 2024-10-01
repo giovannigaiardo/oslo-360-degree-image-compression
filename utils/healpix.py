@@ -1,14 +1,17 @@
 """it is copied from DeepSphere """
+import torch
 import numpy as np
 import healpy as hp
 from scipy import sparse
 import utils.common_function as utils_common
 from utils import graph as graph_utils
+from utils import weight_transfer as wt_utils
 import networkx as nx
 import cv2
 
+
 def healpixTo12subImages(x, isNest):
-    assert x.ndim == 1 or x.ndim==2, "The input should of one or 2 dimension"
+    assert (x.ndim == 1) or (x.ndim==2), "The input should of one or 2 dimension"
     x = x.reshape((x.shape[0], -1))
     npix = x.shape[0]
     nside = hp.npix2nside(npix)
@@ -19,7 +22,6 @@ def healpixTo12subImages(x, isNest):
     # for i in range(x.shape[1]):
     #     imgs[f, iy, ix, i] = x[:, i]
     return imgs
-
 
 def k_hop_healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.float32, use_4=False, use_geodesic=True, weight_type="gaussian", num_hops=1):
     """Return an unnormalized weight matrix for a graph using the HEALPIX sampling. It also returns the coords as the second output, and a matrix in which each row idx shows neighbors of node idx upto hop num_hops
@@ -35,12 +37,10 @@ def k_hop_healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.
         dtype : data-type, optional
             The desired data type of the weight matrix.
         use_4 : bool, optional
-            Use 4-connected neighboring if it is true, othehrwise, use 8-connected neighboring
+            Use 4-connected neighboring if it is true, othehrwise, use 8-connected neighboring (currently not supported)
         weight_type : a string indicating weighting method
-
         use_geodesic : bool, optional
             True: use geodesic distance in weight calculation, otherwise use euclidean distance
-
         num_hops : int, optional
             The number of hops
         """
@@ -49,14 +49,12 @@ def k_hop_healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.
     assert weight_type in ['gaussian', 'identity', 'inverse_distance', 'distance'], 'weight_type parameter must be gaussian, identity, inverse_distance, or distance'
     assert num_hops >=1, "num_hops must be greater than or equal to 1"
 
+    if nodes_id is None:
+        nodes_id = range(hp.nside2npix(nside))
     set_requested_nodes_id = set(nodes_id)
     assert len(nodes_id) == len(set_requested_nodes_id), 'There should be no duplicate of the indices'
 
-    if nodes_id is None:
-        nodes_id = range(hp.nside2npix(nside))
-
     usefast = utils_common.checkConsecutive(nodes_id)   # If the user input is not consecutive nodes, we need to use a slower method.
-
 
     assert not use_4, "for the moment we only support 8 neighborhood"
     n_firstHopNeighbors = 4 if use_4 else 8
@@ -75,14 +73,14 @@ def k_hop_healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.
 
     # SW(0), W(1), NW(2), N(3), NE(4), E(5), SE(6) and S(7)
     # The next array just indicates where to search at each pixel for the outer hop
-    whereToSearchNeighbor = np.full(utils_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=num_hops - 1), 0, dtype=np.int)
+    whereToSearchNeighbor = np.full(utils_common.sumOfAP(a=n_firstHopNeighbors, d=n_firstHopNeighbors, n=num_hops - 1), 0, dtype=int)
 
     for a in range(1, n_firstHopNeighbors):
         for h in range(1, num_hops):
             if (a & 1): # if odd
-                whereToSearchNeighbor[utils_common.sumOfAP(a=a, d=n_firstHopNeighbors, n=h)]=a
+                whereToSearchNeighbor[utils_common.sumOfAP(a=a, d=n_firstHopNeighbors, n=h)] = a
             else:
-                whereToSearchNeighbor[utils_common.sumOfAP(a=a-1, d=n_firstHopNeighbors, n=h)+1:utils_common.sumOfAP(a=a+1, d=n_firstHopNeighbors, n=h)] = a
+                whereToSearchNeighbor[utils_common.sumOfAP(a=a-1, d=n_firstHopNeighbors, n=h)+1 : utils_common.sumOfAP(a=a+1, d=n_firstHopNeighbors, n=h)] = a
 
     all_node_ids = range(hp.nside2npix(nside))
     allNodes_firstHopNeighbors = hp.pixelfunc.get_all_neighbours(nside, all_node_ids, nest=nest)
@@ -110,11 +108,9 @@ def k_hop_healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.
     if usefast:
         hop_neighbors[:, 0:n_firstHopNeighbors] = allNodes_firstHopNeighbors[min_id:max_id+1, :]
         hop_weights[:, 0:n_firstHopNeighbors] = reshaped_allNodesWeights[min_id:max_id+1, :]
-
     else:
         hop_neighbors[:, 0:n_firstHopNeighbors] = allNodes_firstHopNeighbors[nodes_id, :]
         hop_weights[:, 0:n_firstHopNeighbors] = reshaped_allNodesWeights[nodes_id, :]
-
 
     edge_index_allNodes  = edge_index_allNodes[:, keep_allNodes]
     edge_weight_allNodes = edge_weight_allNodes[keep_allNodes]
@@ -215,7 +211,7 @@ def k_hop_healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.
         # further test, remove it later
         arr = hop_neighbors[row, :]
         arr = arr[arr != -1]
-        assert set(arr) == set(np.concatenate(nodes_at_kth_hop)), "the two arrays are not equal for pixel id {}".format(id)
+        assert set(arr) == set(np.concatenate(nodes_at_kth_hop)), f"the two arrays are not equal for pixel id {id}"
 
         corresponding_neighbors_id = hop_neighbors[row, :]
         # Remove pixels that are out of our indexes of interest (part of sphere).
@@ -258,12 +254,59 @@ def k_hop_healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.
                 ws = [subgraph_edge_weight[e] for e in range(subgraph_edge_index.shape[1]) if np.any(np.equal(path_edges, subgraph_edge_index[:, e].reshape(2,-1)).all(0))]
                 corresponding_weights[ind] *= np.prod(ws)
 
-
-
     return hop_neighbors, hop_weights, valid_neighbors
 
+def k_hop_healpix_weightmatrix_from_grid(fp_grid, resolution=6, nodes_id=None, dtype=torch.float32, num_hops=1):
+    """Return an unnormalized weight matrix for a graph using the HEALPIX sampling. It also returns the coords as the first output, and a matrix in which each row idx shows neighbors of node idx upto hop num_hops
+        Parameters
+        ----------
+        fn_grid : str
+            The filepath containing a HEALPix grid as npz file with keys 'part_<i>', i=1...4
+            The parts should be symmetrically padded according to num_hups
+        hr : int
+            The healpix resolution level.
+        nest : bool, optional
+            if True, assume NESTED pixel ordering, otherwise, RING pixel ordering
+        nodes_id : list of int, optional
+            List of node ids to use. This allows to build the graph from a part of
+            the sphere only. If None, the default, the whole sphere is used.
+        dtype : data-type, optional
+            The desired data type of the weight matrix.
+        num_hops : int, optional
+            The number of hops
+        """
+    int_32_max = np.iinfo(np.int32).max
+    k_size = num_hops*2+1
+    nside = hp.order2nside(resolution)
+    nPix = hp.nside2npix(nside)
+    grid2hp = wt_utils.get_healpix_order(num_hops, include_center=False, start_sw=False)
+    grid = np.load(fp_grid)
+    pad = grid['part_1'].shape[0] - nside
+    assert pad%2 == 0, 'grid padding is not symmetrical'
+    pad = pad//2
+    idx_offset = pad-num_hops
+    index = torch.zeros((nPix, k_size, k_size), dtype=torch.int32)
+    i_p = 0 # pixel index (not HEALPix index)
+    for i in range(1, 5): # grid parts
+        grid_part = torch.tensor(grid[f'part_{i}'])
+        for i in range(nside):
+            for j in range(3*nside):
+                index[i_p,:,:] = grid_part[i+idx_offset:i+idx_offset+k_size, j+idx_offset:j+idx_offset+k_size]
+                i_p+=1
+    # rearranging to HEALPix-order
+    index = index.reshape(index.shape[0], -1)
+    idx_center = (num_hops)*(k_size+1) # center index after flattening
+    ind_sort = torch.argsort(index[:,idx_center:idx_center+1], dim=0)
+    index = torch.take_along_dim(index, ind_sort, dim=0)
+    index = index[:,grid2hp]
+    index = torch.where(index==int_32_max, 0, index).type(torch.int64)
+    weight = torch.where(index==int_32_max, 0, 1).type(dtype)
+    if nodes_id is not None:
+        index = index[nodes_id]
+        weight = weight[nodes_id]
+    return index, weight, weight.type(torch.bool)
 
-def healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.float32, use_4=False, use_geodesic=True, weight_type="gaussian", keep_directional_edge=False):
+def healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.float32, use_4=False, use_geodesic=True, weight_type="gaussian", keep_directional_edge=False) -> tuple:
     """Return an unnormalized weight matrix for a graph using the HEALPIX sampling. It also returns the coords as the second output
     Parameters
     ----------
@@ -291,14 +334,13 @@ def healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.float3
 
     nside = hp.order2nside(resolution)
 
-
     assert weight_type in ['gaussian', 'identity', 'inverse_distance', 'distance'], 'weight_type parameter must be gaussian, identity, inverse_distance, or distance'
+    
+    if nodes_id is None:
+        nodes_id = range(hp.nside2npix(nside))
     set_requested_nodes_id = set(nodes_id)
     assert len(nodes_id) == len(set_requested_nodes_id), 'There should be no duplicates in the indices'
 
-
-    if nodes_id is None:
-        nodes_id = range(hp.nside2npix(nside))
     npix = len(nodes_id)  # Number of pixels.
 
     usefast = utils_common.checkConsecutive(nodes_id)  # If the user input is not consecutive nodes, we need to use a slower method.
@@ -372,13 +414,12 @@ def healpix_weightmatrix(resolution=6, nest=True, nodes_id=None, dtype=np.float3
         edge_weight = weights
         return (edge_index, edge_weight), coords
 
-log2_dict= {2**1:1, 2**2:2, 2**3:3, 2**4:4, 2**5:5, 2**6:6, 2**7:7}
+log2_dict = {2**1:1, 2**2:2, 2**3:3, 2**4:4, 2**5:5, 2**6:6, 2**7:7}
 
-def healpix_getChildrenPixels(resolution, upsampling_width=2, nodes_id= None, nest=True):
-
-    nside = hp.order2nside(resolution)
-
+def healpix_getChildrenPixels(resolution, upsampling_width=2, nodes_id=None, nest=True):
     assert utils_common.is_power2(upsampling_width), 'upsampling_width should be power of 2'
+    
+    nside = hp.order2nside(resolution)
 
     if nodes_id is None:
         nodes_id = range(hp.nside2npix(nside))
@@ -401,14 +442,10 @@ def healpix_getChildrenPixels(resolution, upsampling_width=2, nodes_id= None, ne
 
     return children_pixels
 
-
-
-
-def healpix_getParentPixel(resolution, downsampling_width=2, nodes_id= None, nest=True):
+def healpix_getParentPixel(resolution, downsampling_width=2, nodes_id=None, nest=True):
+    assert utils_common.is_power2(downsampling_width), 'downsampling_width should be power of 2'
 
     nside = hp.order2nside(resolution)
-
-    assert utils_common.is_power2(downsampling_width), 'downsampling_width should be power of 2'
     assert nside >= downsampling_width, 'downsampling width is higher than nside of healpix'
 
     if nodes_id is None:
@@ -416,7 +453,6 @@ def healpix_getParentPixel(resolution, downsampling_width=2, nodes_id= None, nes
 
     if not nest:
         nodes_id = hp.ring2nest(nside, nodes_id)
-
 
     log2_downsampling_width = log2_dict.get(downsampling_width, int(np.log2(downsampling_width))) # advantage of get function: if downsampling_width does not exist in log2_dict,  then get() returns the value specified in the second argument (np.log2(downsampling_width))
 
@@ -431,7 +467,6 @@ def healpix_getParentPixel(resolution, downsampling_width=2, nodes_id= None, nes
     return parent_pixel
 
 def healpix_getResolutionDownsampled(resolution_curr=6, downsampling_width=2):
-
     assert utils_common.is_power2(downsampling_width), 'downsampling_width should be power of 2'
     log2_downsampling_width = log2_dict.get(downsampling_width, int(np.log2(downsampling_width)))  # advantage of get function: if downsampling_width does not exist in log2_dict,  then get() returns the value specified in the second argument (np.log2(downsampling_width))
     resolution_downSample = resolution_curr - log2_downsampling_width
@@ -439,14 +474,13 @@ def healpix_getResolutionDownsampled(resolution_curr=6, downsampling_width=2):
     return resolution_downSample
 
 def healpix_getResolutionUpsampled(resolution_curr=6, upsampling_width=2):
-
     assert utils_common.is_power2(upsampling_width), 'upsampling_width should be power of 2'
     log2_upsampling_width = log2_dict.get(upsampling_width, int(np.log2(upsampling_width)))  # advantage of get function: if downsampling_width does not exist in log2_dict,  then get() returns the value specified in the second argument (np.log2(downsampling_width))
     resolution_upSample = resolution_curr + log2_upsampling_width
     return resolution_upSample
 
 def healpix_downsamplingWeightMatrix(resolution_curr=6, downsampling_width=2, nest=True, nodes_id_curr=None, dtype=np.float32, use_4=False, use_geodesic=True, weight_type="gaussian"):
-
+    
     nodes_id_downsampled = healpix_getParentPixel(resolution=resolution_curr, downsampling_width=downsampling_width, nodes_id=nodes_id_curr, nest=nest)
 
     log2_downsampling_width = log2_dict.get(downsampling_width, int(np.log2(downsampling_width)))  # advantage of get function: if downsampling_width does not exist in log2_dict,  then get() returns the value specified in the second argument (np.log2(downsampling_width))
@@ -501,8 +535,10 @@ def xy2vec(x, y=None, flip=-1.):
         vec[0][w] = sz * np.cos(phi)
         vec[1][w] = sz * np.sin(phi)
         return vec
-def mollw(map, xsize, bilinear_interpolation=True, isNest=True):
-    assert map.ndim == 1 or map.ndim == 2, "The input should of one or 2 dimension"
+
+def mollw(map, xsize, bilinear_interpolation=True, isNest=True, bgcolor:str='white'):
+    assert (map.ndim == 1) or (map.ndim == 2), "The input should of one or 2 dimension"
+    assert bgcolor in ['white', 'black'], "background color should be either white or black"
     map = map.reshape((map.shape[0], -1))
     npix = map.shape[0]
     nside = hp.npix2nside(npix)
@@ -521,7 +557,8 @@ def mollw(map, xsize, bilinear_interpolation=True, isNest=True):
     w = mask == False
     vec = xy2vec(np.asarray(x[w]), np.asarray(y[w]))
 
-    img = np.zeros((x.shape[0], x.shape[1], map.shape[1]), np.uint8)
+    img = np.ones((x.shape[0], x.shape[1], map.shape[1]), np.uint8)
+    img *=  255 if bgcolor=='white' else 0
     if bilinear_interpolation:
         vec = np.asarray(vec).transpose()
         theta, phi = hp.vec2ang(vec)
@@ -530,13 +567,11 @@ def mollw(map, xsize, bilinear_interpolation=True, isNest=True):
             values = np.around(values)
             assert (values >= 0).all() and (values <= 255).all()
             img[w, i] = values.astype(img.dtype)
-
     else:
         pix = hp.vec2pix(nside, vec[0], vec[1], vec[2], nest=isNest)
         img[w, :] = map[pix, :]
     # for i in range(map.shape[1]):
     #     img[w, i] = map[pix, i]
-
 
     # img = img.astype(equi_img.dtype)
     return img
@@ -548,7 +583,7 @@ def mollw(map, xsize, bilinear_interpolation=True, isNest=True):
     #     matype = np.ma.core.MaskedArray
     # else:
     #     matype = np.ma.array
-    # if type(x) is matype and x.mask is not np.ma.nomask:
+    # if (type(x) is matype) and (x.mask is not np.ma.nomask):
     #     w = x.mask == False
     # else:
     #     w = slice(None)
@@ -563,13 +598,12 @@ def mollw(map, xsize, bilinear_interpolation=True, isNest=True):
 def get_all_neighbours(resolution=6, nest=True, nodes_id=None, neighborhood_connection = 1):
     nside = hp.order2nside(resolution)
     n_cols = (2 * neighborhood_connection + 1) * (2 * neighborhood_connection + 1) - 1
-    neighbors = np.full((nodes_id.shape[0], n_cols), -1, dtype=np.int)
+    neighbors = np.full((nodes_id.shape[0], n_cols), -1, dtype=int)
 
     # first hop
     neighbors[:, 0:8] = hp.get_all_neighbours(nside, nodes_id).transpose()
     # for h in range(neighborhood_connection):
     raise NotImplementedError("get_all_neighbours not implemented")
-
     return neighbors
 
 def get_pixelRegion(resolution, pixel_ids, nest):
@@ -655,7 +689,7 @@ def get_ring_info_small(resolution, ring, nest):
     npface = nside * nside
     ncap = (npface - nside) << 1 if nside > 1 else 4
 
-    assert ring >=1 and ring <=get_n_ring(resolution), "ring range must be between [1:number of rings]"
+    assert (ring >= 1) and (ring <= get_n_ring(resolution)), "ring range must be between [1:number of rings]"
     if ring < nside:
         shifted = True
         ringpix = 4 * ring
@@ -674,7 +708,6 @@ def get_ring_info_small(resolution, ring, nest):
         startpix = hp.ring2nest(nside, startpix)
 
     return startpix, ringpix, shifted
-
 
 def get_ring_pixelIDs(resolution, ring, nest):
     """
@@ -696,7 +729,6 @@ def get_ring_pixelIDs(resolution, ring, nest):
     nside = hp.order2nside(resolution)
     startpix, ringpix, shifted = get_ring_info_small(resolution, ring, False)
     pixelIDs = np.arange(startpix, startpix+ringpix)
-    if nest:
-        pixelIDs = hp.ring2nest(nside, pixelIDs)
+    if nest: pixelIDs = hp.ring2nest(nside, pixelIDs)
 
     return pixelIDs
