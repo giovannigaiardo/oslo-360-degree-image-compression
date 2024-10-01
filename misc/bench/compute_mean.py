@@ -16,8 +16,12 @@ from .codecs import AV1, BPG, HM, JPEG, JPEG2000, TFCI, VTM, Codec, WebP
 codecs = [JPEG, WebP, JPEG2000, BPG, TFCI, VTM, HM, AV1]
 
 
-def append_mean(out_dir:str, codec_name:str, qps:List[int]):
-    out_dir_codec = Path(out_dir).joinpath(codec_name)
+def append_mean(out_dir:str, codec_name:str, qps:List[int], patch_size=None):
+    dirname = codec_name
+    if patch_size is not None:
+        w, h = patch_size
+        dirname += f"_{w}x{h}"
+    out_dir_codec = Path(out_dir).joinpath(dirname)
     for q in qps:
         fp = out_dir_codec.joinpath(f"rate_metrics_rec_q_{q:02d}.txt")  
         results = np.loadtxt(fp, usecols=range(1,6))
@@ -60,6 +64,10 @@ def setup_args(parser):
         default="75",
         help="list of quality/quantization parameter seperated by comma (default: %(default)s)",
     )
+    parser.add_argument(
+        "--patch-size", "-ps", type=int, nargs=2, default=None,
+        help="The image will be split into patches of size (width, height). Each patch will be compressed and decompressed separately (default: %(default)s, compress full image)"
+    )
     return parser
 
 def main(argv):
@@ -69,7 +77,7 @@ def main(argv):
 
     codec_name = next(c.__name__ for c in codecs if c.__name__.lower() == args.codec)
     qps = [int(q) for q in args.qps.split(",") if q]
-    append_mean(args.out_dir, codec_name, qps)
+    append_mean(args.out_dir, codec_name, qps, args.patch_size)
 
 
 if __name__=="__main__":

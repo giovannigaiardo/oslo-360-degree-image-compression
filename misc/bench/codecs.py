@@ -204,7 +204,7 @@ class Codec(abc.ABC):
         return read_image(os.path.abspath(img))
 
     @abc.abstractmethod
-    def _run_impl(self, img, quality, *args, **kwargs):
+    def _run_impl(self, img, quality, patch_size, *args, **kwargs):
         raise NotImplementedError()
 
     def run(
@@ -212,9 +212,10 @@ class Codec(abc.ABC):
         in_filepath,
         quality: int,
         metrics: Optional[List[str]] = None,
+        patch_size: tuple = None,
         return_rec: bool = False,
     ):
-        info, rec = self._run_impl(in_filepath, quality)
+        info, rec = self._run_impl(in_filepath, quality, patch_size)
         info.update(compute_metrics(rec, self._load_img(in_filepath), metrics))
         info['img_name'] = in_filepath.stem
         if return_rec:
@@ -235,28 +236,47 @@ class PillowCodec(Codec):
     def setup_args(cls, _parser):
         pass
 
-    def _run_impl(self, in_filepath, quality):
+    def _run_impl(self, in_filepath, quality, patch_size=None):
         img = self._load_img(in_filepath)
-        start = time.time()
-        tmp = io.BytesIO()
-        img.save(tmp, format=self.fmt, quality=int(quality))
-        enc_time = time.time() - start
-        tmp.seek(0)
-        size = tmp.getbuffer().nbytes
+        w, h = img.size
+        if patch_size is not None:
+            w_p, h_p = patch_size
+            n_patches = int(np.ceil(w / w_p) * np.ceil(h / h_p))
+        else:
+            n_patches = 1
+            w_p, h_p = w, h
+        n_patches_x = int(np.ceil(w / w_p))
+        bytes, enc_time, dec_time = 0, 0, 0
+        rec = np.empty((h,w,3), dtype=np.uint8)
+        for patch_id in range(n_patches):
+            # patch indices in x and y directions
+            id_x, id_y = patch_id % n_patches_x, patch_id // n_patches_x
+            x_start, x_end = id_x*w_p, min((id_x+1)*w_p, w) # end position might be outside of the image
+            y_start, y_end = id_y*h_p, min((id_y+1)*h_p, h)
+            img_crop = img.crop((x_start, y_start, x_end, y_end))
+            # encode patch
+            start = time.time()
+            tmp = io.BytesIO()
+            img_crop.save(tmp, format=self.fmt, quality=int(quality))
+            enc_time += (time.time() - start)
+            tmp.seek(0)
+            size = tmp.getbuffer().nbytes
+            # decode patch and save entries
+            start = time.time()
+            rec_crop = Image.open(tmp)
+            rec_crop.load()
+            dec_time += (time.time() - start)
+            rec[y_start:y_end, x_start:x_end, :] = np.array(rec_crop)
+            
+            bytes += size
 
-        start = time.time()
-        rec = Image.open(tmp)
-        rec.load()
-        dec_time = time.time() - start
-
-        bpp_val = float(size) * 8 / (img.size[0] * img.size[1])
-
+        bpp_val = bytes * 8 / (w * h)
         out = {
             "bpp": bpp_val,
             "encoding_time": enc_time,
             "decoding_time": dec_time,
         }
-
+        rec = Image.fromarray(rec)
         return out, rec
 
 
@@ -294,8 +314,9 @@ class BinaryCodec(Codec):
     @classmethod
     def setup_args(cls, _parser):
         pass
-
-    def _run_impl(self, in_filepath, quality):
+    
+    # TODO patch_size
+    def _run_impl(self, in_filepath, quality, patch_size=None):
         fd0, png_filepath = mkstemp(suffix=".png")
         fd1, out_filepath = mkstemp(suffix=self.fmt)
 
@@ -334,7 +355,7 @@ class BinaryCodec(Codec):
     def _get_decode_cmd(self, out_filepath, rec_filepath):
         raise NotImplementedError()
 
-
+# TODO patch_size
 class JPEG2000(BinaryCodec):
     """Use ffmpeg version.
     (Not built-in support in default Pillow builds)
@@ -374,7 +395,7 @@ class JPEG2000(BinaryCodec):
         cmd = ["ffmpeg", "-loglevel", "panic", "-y", "-i", out_filepath, rec_filepath]
         return cmd
 
-
+# TODO patch_size
 class BPG(BinaryCodec):
     """BPG from Fabrice Bellard."""
 
@@ -456,7 +477,7 @@ class BPG(BinaryCodec):
         cmd = [self.decoder_path, "-o", rec_filepath, out_filepath]
         return cmd
 
-
+# TODO patch_size
 class TFCI(BinaryCodec):
     """Tensorflow image compression format from tensorflow/compression"""
 
@@ -576,7 +597,7 @@ class VTM(Codec):
         self.rgb = args.rgb
         return args
 
-    def _run_impl(self, in_filepath, quality):
+    def _run_impl(self, in_filepath, quality, patch_size=None):
         if not 0 <= quality <= 63:
             raise ValueError(f"Invalid quality value: {quality} (0,63)")
 
@@ -585,9 +606,6 @@ class VTM(Codec):
 
         # Convert input image to yuv 444 file
         arr = np.asarray(self._load_img(in_filepath))
-        fd, yuv_path = mkstemp(suffix=".yuv")
-        out_filepath = os.path.splitext(yuv_path)[0] + ".bin"
-
         arr = arr.transpose((2, 0, 1))  # color channel first
 
         if not self.rgb:
@@ -596,87 +614,104 @@ class VTM(Codec):
             arr = np.clip(rgb2ycbcr(rgb).numpy(), 0, 1)
             arr = (arr * (2**bitdepth - 1)).astype(np.uint8)
 
-        with open(yuv_path, "wb") as f:
-            f.write(arr.tobytes())
-
-        # Encode
-        height, width = arr.shape[1:]
-        cmd = [
-            self.encoder_path,
-            "-i",
-            yuv_path,
-            "-c",
-            self.config_path,
-            "-q",
-            quality,
-            "-o",
-            "/dev/null",
-            "-b",
-            out_filepath,
-            "-wdt",
-            width,
-            "-hgt",
-            height,
-            "-fr",
-            "1",
-            "-f",
-            "1",
-            "--InputChromaFormat=444",
-            "--InputBitDepth=8",
-            "--ConformanceWindowMode=1",
-        ]
-
-        if self.rgb:
-            cmd += [
-                "--InputColourSpaceConvert=RGBtoGBR",
-                "--SNRInternalColourSpace=1",
-                "--OutputInternalColourSpace=0",
+        h, w = arr.shape[1:]
+        if patch_size is not None:
+            w_p, h_p = patch_size
+            n_patches = int(np.ceil(w / w_p) * np.ceil(h / h_p))
+        else:
+            n_patches = 1
+            w_p, h_p = w, h
+        n_patches_x = int(np.ceil(w / w_p))
+        bytes, enc_time, dec_time = 0, 0, 0
+        rec = np.empty((3,h,w), dtype=np.uint8)
+        for patch_id in range(n_patches):
+            id_x, id_y = patch_id % n_patches_x, patch_id // n_patches_x
+            x_start, x_end = id_x*w_p, min((id_x+1)*w_p, w) # end position might be outside of the image
+            y_start, y_end = id_y*h_p, min((id_y+1)*h_p, h)
+            arr_crop = np.array(arr[:, y_start:y_end, x_start:x_end])
+            
+            fd, yuv_path = mkstemp(suffix=".yuv")
+            out_filepath = os.path.splitext(yuv_path)[0] + ".bin"
+            with open(yuv_path, "wb") as f:
+                f.write(arr_crop.tobytes())
+            
+            # Encode
+            cmd = [
+                self.encoder_path,
+                "-i",
+                yuv_path,
+                "-c",
+                self.config_path,
+                "-q",
+                quality,
+                "-o",
+                "/dev/null",
+                "-b",
+                out_filepath,
+                "-wdt",
+                x_end - x_start,
+                "-hgt",
+                y_end - y_start,
+                "-fr",
+                "1",
+                "-f",
+                "1",
+                "--InputChromaFormat=444",
+                "--InputBitDepth=8",
+                "--ConformanceWindowMode=1",
             ]
-        start = time.time()
-        run_command(cmd)
-        enc_time = time.time() - start
 
-        # cleanup encoder input
-        os.close(fd)
-        os.unlink(yuv_path)
+            if self.rgb:
+                cmd += [
+                    "--InputColourSpaceConvert=RGBtoGBR",
+                    "--SNRInternalColourSpace=1",
+                    "--OutputInternalColourSpace=0",
+                ]
+            
+            start = time.time()
+            run_command(cmd)
+            enc_time += (time.time() - start)
+            # cleanup encoder input
+            os.close(fd)
+            os.unlink(yuv_path)
 
-        # Decode
-        cmd = [self.decoder_path, "-b", out_filepath, "-o", yuv_path, "-d", 8]
-        if self.rgb:
-            cmd.append("--OutputInternalColourSpace=GBRtoRGB")
+            # Decode
+            cmd = [self.decoder_path, "-b", out_filepath, "-o", yuv_path, "-d", 8]
+            if self.rgb:
+                cmd.append("--OutputInternalColourSpace=GBRtoRGB")
+            start = time.time()
+            run_command(cmd)
+            dec_time += (time.time() - start)
+            rec_arr_crop = np.fromfile(yuv_path, dtype=np.uint8)
+            rec_arr_crop = rec_arr_crop.reshape(arr_crop.shape)
 
-        start = time.time()
-        run_command(cmd)
-        dec_time = time.time() - start
+            rec_arr_crop = rec_arr_crop.astype(np.float32) / (2**bitdepth - 1)
+            if not self.rgb:
+                # arr_crop = ycbcr2rgb(torch.from_numpy(arr_crop.copy())).numpy()
+                rec_arr_crop = ycbcr2rgb(torch.from_numpy(rec_arr_crop.copy())).numpy()
 
-        # Compute PSNR
-        rec_arr = np.fromfile(yuv_path, dtype=np.uint8)
-        rec_arr = rec_arr.reshape(arr.shape)
+            rec[:, y_start:y_end, x_start:x_end] = rec_arr_crop
+            
+            bytes += filesize(out_filepath)
 
-        arr = arr.astype(np.float32) / (2**bitdepth - 1)
-        rec_arr = rec_arr.astype(np.float32) / (2**bitdepth - 1)
-        if not self.rgb:
-            arr = ycbcr2rgb(torch.from_numpy(arr.copy())).numpy()
-            rec_arr = ycbcr2rgb(torch.from_numpy(rec_arr.copy())).numpy()
+            # Cleanup
+            os.unlink(yuv_path)
+            os.unlink(out_filepath)
 
-        bpp = filesize(out_filepath) * 8.0 / (height * width)
-
-        # Cleanup
-        os.unlink(yuv_path)
-        os.unlink(out_filepath)
-
+        bpp_val = bytes * 8.0 / (h * w)
         out = {
-            "bpp": bpp,
+            "bpp": bpp_val,
             "encoding_time": enc_time,
             "decoding_time": dec_time,
         }
 
         rec = Image.fromarray(
-            (rec_arr.clip(0, 1).transpose(1, 2, 0) * 255.0).astype(np.uint8)
+            (rec.clip(0, 1).transpose(1, 2, 0) * 255.0).astype(np.uint8)
         )
+        
         return out, rec
 
-
+# TODO patch_size
 class HM(Codec):
     """HM: H.265/HEVC reference software"""
 
@@ -715,7 +750,7 @@ class HM(Codec):
         self.rgb = args.rgb
         return args
 
-    def _run_impl(self, in_filepath, quality):
+    def _run_impl(self, in_filepath, quality, patch_size=None):
         if not 0 <= quality <= 51:
             raise ValueError(f"Invalid quality value: {quality} (0,51)")
 
@@ -816,7 +851,7 @@ class HM(Codec):
         )
         return out, rec
 
-
+# TODO patch_size
 class AV1(Codec):
     """AV1: AOM reference software"""
 
@@ -847,7 +882,7 @@ class AV1(Codec):
         self.decoder_path = os.path.join(args.build_dir, "aomdec")
         return args
 
-    def _run_impl(self, img, quality):
+    def _run_impl(self, img, quality, patch_size=None):
         if not 0 <= quality <= 63:
             raise ValueError(f"Invalid quality value: {quality} (0,63)")
 

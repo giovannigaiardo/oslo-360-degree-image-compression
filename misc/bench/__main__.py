@@ -41,6 +41,7 @@ def collect(
     metrics: List[str],
     num_jobs: int = 1,
     out_dir: str = None,
+    patch_size: tuple = None,
 ):
     filepaths = []
     if Path(dataset).is_dir(): # take all images in the directory
@@ -66,7 +67,7 @@ def collect(
         sys.exit(1)
 
     args = [
-        (codec, i, f, q, metrics) for i, q in enumerate(qps) for f in sorted(filepaths)
+        (codec, i, f, q, metrics, patch_size) for i, q in enumerate(qps) for f in sorted(filepaths)
     ]
 
     if pool:
@@ -77,7 +78,8 @@ def collect(
     results = [defaultdict(float) for _ in range(len(qps))]
 
     if out_dir:
-        out_dir_codec = Path(out_dir).joinpath(codec.name)
+        folder_suffix = f"_{patch_size[0]}x{patch_size[1]}" if patch_size else ""
+        out_dir_codec = Path(out_dir).joinpath(codec.name+folder_suffix)
         if not out_dir_codec.is_dir():
             out_dir_codec.mkdir(parents=True, exist_ok=True)
         
@@ -155,41 +157,30 @@ def setup_args():
 
 def setup_common_args(parser):
     parser.add_argument(
-        "-d",
-        "--dataset",
-        type=str,
+        "-d", "--dataset", type=str,
         help="Path to the dataset directory or text file containing the directory path and image file names",
     )
     parser.add_argument(
-        "-o",
-        "--out-dir",
-        dest="out_dir",
-        type=str,
+        "-o", "--out-dir", dest="out_dir", type=str,
         help="Path to directory where to store rates and metrics for each image",
     )
     parser.add_argument(
-        "-j",
-        "--num-jobs",
-        type=int,
-        metavar="N",
-        default=1,
+        "-j", "--num-jobs", type=int, metavar="N", default=1,
         help="number of parallel jobs (default: %(default)s)",
     )
     parser.add_argument(
-        "-q",
-        "--qps",
-        dest="qps",
-        type=str,
-        default="75",
+        "-q", "--qps", dest="qps", type=str, default="75",
         help="list of quality/quantization parameter seperated by comma (default: %(default)s)",
     )
     parser.add_argument(
-        "--metrics",
-        dest="metrics",
-        default=["psnr-rgb", "ms-ssim-rgb", "s-psnr-rgb", "ws-psnr-rgb"],
-        nargs="+",
+        "--metrics", dest="metrics", default=["psnr-rgb", "ms-ssim-rgb", "s-psnr-rgb", "ws-psnr-rgb"], nargs="+",
         help="choose metrics from [psnr-rgb, ms-ssim-rgb, s-psnr-rgb, ws-psnr-rgb] (use for very small images)",
     )
+    parser.add_argument(
+        "--patch-size", "-ps", type=int, nargs=2, default=None,
+        help="The image will be split into patches of this size. Each patch will be compressed and decompressed separately (default: %(default)s, compress full image)"
+    )
+    
 
 
 def main(argv):
@@ -210,6 +201,7 @@ def main(argv):
         args.metrics,
         args.num_jobs,
         args.out_dir,
+        args.patch_size,
     )
 
     output = {
