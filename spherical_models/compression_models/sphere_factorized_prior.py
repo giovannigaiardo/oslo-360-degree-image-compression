@@ -27,13 +27,10 @@ class SphereFactorizedPrior(SphereCompressionModel):
         M (int): Number of channels in the expansion layers (last layer of the
             encoder and last layer of the hyperprior decoder)
     """
-    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', single_conv:bool=False, context_model:str='', arrelu:bool=False, arabs:bool=False, arhops:int=2, ar_single_conv:bool=True, **kwargs):
+    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', single_conv:bool=False, context_model:str='', arhops:int=1, **kwargs):
         super().__init__(entropy_bottleneck_channels=M, **kwargs)
         self.attention = attention
-        self.arrelu = arrelu
-        self.arabs = arabs
         self.arhops = arhops
-        self.ar_single_conv = ar_single_conv
         a_pos = 1 if attention else -1
         self.activation = activation
         ####################### g_a #######################
@@ -70,12 +67,8 @@ class SphereFactorizedPrior(SphereCompressionModel):
         self.context_model = context_model
         if context_model:
             mask = 'full' if context_model=='full' else 'A'
-            if arrelu:
-                self.autoregressive = SLB_Downsample(conv_name, M, M, hop=arhops, single_conv=ar_single_conv, skip_conn_aggr=skip_conn_aggr,
-                                     activation="ReLU", activation_args={"inplace": True}, mask=mask)
-            else: # default
-                self.autoregressive = SLB_Downsample(conv_name, M, M, hop=arhops, single_conv=ar_single_conv, skip_conn_aggr=skip_conn_aggr,
-                                     activation=(None), mask=mask)
+            self.autoregressive = SLB_Downsample(conv_name, M, M, hop=arhops, single_conv=True, skip_conn_aggr=skip_conn_aggr,
+                                    activation=None, mask=mask)
             self.gaussian_conditional = SphereGaussianConditional(None)
         ###################################################
         self.N = int(N)
@@ -115,7 +108,7 @@ class SphereFactorizedPrior(SphereCompressionModel):
         # print("x.max()=", x.max(), "x.min()=", x.min())
         
         if self.context_model: # take quantization out of self.gaussian_conditional.forward()
-            y_hat = self.gaussian_conditional.quantize(torch.abs(y) if self.arabs else y, 'noise' if self.gaussian_conditional.training else 'dequantize', means=None)
+            y_hat = self.gaussian_conditional.quantize(torch.abs(y), 'noise' if self.gaussian_conditional.training else 'dequantize', means=None)
             conv_res = type(data_res)(np.add(data_res, self._g_s_offset[0]))
             phi_sp = self.autoregressive(y_hat, dict_index[conv_res], dict_weight[conv_res], valid_index=dict_valid_index[conv_res] if dict_valid_index is not None else None)
             y_hat, y_likelihoods = self.gaussian_conditional(y_hat, phi_sp, skip_quant=bool(self.context_model))
@@ -218,19 +211,18 @@ class SphereFactorizedPrior(SphereCompressionModel):
         # causal mask for convolution
         for n in range(n_nodes):
             ctx_p = sdpaconv_node_n(
-                torch.abs(y_hat) if self.arabs else y_hat,
+                torch.abs(y_hat),
                 self.arhops,
                 weights,
                 bias,
                 n,
                 neighbors_indices,
                 neighbors_weights,
-                self.ar_single_conv,
-                skipconn,
+                single_conv=True,
+                skipconn=skipconn,
                 masked=True,
             )
-            if self.arrelu:
-                ctx_p = torch.nn.functional.relu(ctx_p)
+
             scales_hat = ctx_p.squeeze(1)
 
             indexes = self.gaussian_conditional.build_indexes(scales_hat)
@@ -308,19 +300,17 @@ class SphereFactorizedPrior(SphereCompressionModel):
         # Warning: this is slow due to the auto-regressive nature of the decoding
         for n in range(n_nodes):
             ctx_p = sdpaconv_node_n(
-                torch.abs(y_hat) if self.arabs else y_hat,
+                torch.abs(y_hat),
                 self.arhops,
                 weights,
                 bias,
                 n,
                 neighbors_indices,
                 neighbors_weights,
-                self.ar_single_conv,
-                skipconn,
+                single_conv=True,
+                skipconn=skipconn,
                 masked=False,
             )
-            if self.arrelu:
-                ctx_p = torch.nn.functional.relu(ctx_p)
 
             indexes = self.gaussian_conditional.build_indexes(ctx_p)
             rv = decoder.decode_stream(

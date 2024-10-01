@@ -92,7 +92,7 @@ class RateDistortionLoss(torch.nn.Module):
         return out
 
 
-def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, optimizer_aux, patch_res, n_patch_per_sample, print_freq, epoch, clip_max_norm, folder_plot_grad, single_conv:bool=False, ar_hops:int=2, ar_single_conv:bool=True):
+def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, optimizer_aux, patch_res, n_patch_per_sample, print_freq, epoch, clip_max_norm, folder_plot_grad, single_conv:bool=False, ar_hops:int=2):
     model.train()
     device = next(model.parameters()).device
     batch_time = common_utils.AverageMeter('Batch processing time', ':6.3f')
@@ -128,7 +128,7 @@ def train_epoch(train_dataloader, struct_loader, model, criterion, optimizer, op
             dict_weight = dict()
             for r in list_res:
                 if struct_loader.__class__.__name__ == "HealpixSdpaStructLoader":
-                    hops = max(2 if single_conv else 1, ar_hops if ar_single_conv else 1)
+                    hops = max(2 if single_conv else 1, ar_hops)
                     dict_index[r], dict_weight[r], _, _, _ = struct_loader.getStruct(sampling_res=r if noPatching else r[0], num_hops=hops, patch_res=None if noPatching else r[1], patch_id=patch_id)
                 else:
                     dict_index[r], dict_weight[r], _, _ = struct_loader.getGraph(sampling_res=r if noPatching else r[0], patch_res=None if noPatching else r[1], num_hops=0, patch_id=patch_id)
@@ -180,7 +180,7 @@ def compute_actual_bits(compressed_stream):
     total_bits_per_image = torch.sum(torch.stack(list_latent_bits, dim=0), dim=0).detach().cpu().long()
     return total_bits_per_image
 
-def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None, visFolder=None, print_freq=None, epoch=None, checkWithActualCompression=False, only_npy=False, single_conv:bool=False, ar_hops:int=2, ar_single_conv:bool=True, save_color:bool=False, skip_tested:bool=False):
+def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None, visFolder=None, print_freq=None, epoch=None, checkWithActualCompression=False, only_npy=False, single_conv:bool=False, ar_hops:int=2, save_color:bool=False, skip_tested:bool=False):
     model.eval()
     device = next(model.parameters()).device
 
@@ -248,7 +248,7 @@ def test_epoch(test_dataloader, struct_loader, model, criterion, patch_res=None,
                     dict_weight = dict()
                     for r in list_res:
                         if struct_loader.__class__.__name__ == "HealpixSdpaStructLoader":
-                            hops = max(2 if single_conv else 1, ar_hops if ar_single_conv else 1)
+                            hops = max(2 if single_conv else 1, ar_hops)
                             if noPatching:
                                 dict_index[r], dict_weight[r], _ = struct_loader.getStruct(sampling_res=r, num_hops=hops, patch_res=None, patch_id=patch_id)
                             else:
@@ -441,11 +441,7 @@ parser.add_argument('--model', '-m', default='SphereScaleHyperprior', type=str, 
 parser.add_argument('--attention', '-at', action='store_true', help='use additional attention modules in the En- and Decoder')
 parser.add_argument('--nonlinearity', '-nl', default='GDN', type=str, choices=['GDN', 'RB'], help='Nonlinearity used in the En- and Decoder between convoutions. GDN: Generalized Divisive Normalization, RB: 3 Residual Blocks')
 parser.add_argument('--context-model', '-cm', default='', type=str, choices=['', 'autoregressive', 'full'], help="Context model to use. Empty string is no context model. 'full' is not causal (no masked convolution) and thus just for reference.")
-parser.add_argument('--autoregressive-relu', '-arrelu', action='store_true', help='use ReLU function after autoregressive convolution in context model. Default is no ReLU.')
-parser.add_argument('--autoregressive-abs', '-arabs', action='store_true', help='use absolute input values for autoregressive convolution in context model. Only recommended for scale prediction. Default is False.')
-parser.add_argument('--autoregressive-hops', '-arhops', type=int, default=1, help='Number of hops for neighborhood for autoregressive convolution in context model. Default is 1.')
-parser.add_argument('--ar-no-single-conv', '-arnsc',  action='store_true', help="Use sequential convolutions for autoregressive convolution with hops > 1. Not recommended since theoretical and actual rates will differ.")
-parser.add_argument('--msh-corr-relu', action='store_true', help="Skip output ReLU of the mean and scale hyperprior.")
+parser.add_argument('--autoregressive-hops', '-arhops', type=int, default=1, help='Number of hops for neighborhood for autoregressive convolution in context model. Default is 1 (3x3 2D equivalent).')
 parser.add_argument('--quality', '-q', default=4, type=int, choices=range(1, 9), help='Quality levels (1: lowest, highest: 8)')
 parser.add_argument('--lambda', dest='lmbda', type=float, default=1e-2, help='Bit-rate distortion parameter (default: %(default)s)')
 parser.add_argument('--learning-rate', '-lr', type=float, default=1e-4, help='Learning rate (default: %(default)s)')
@@ -537,12 +533,8 @@ def main():
         args.nonlinearity,
         args.single_conv,
         args.context_model,
-        args.autoregressive_relu,
-        args.autoregressive_abs,
         args.autoregressive_hops,
-        not args.ar_no_single_conv,
     ]
-    if model_name == "SphereMeanScaleHyperprior": model_args.append(args.msh_corr_relu)
     if args.skip_connection_aggregation == "cat": # To have almost the same number of parameters as sum or max aggregation
         net = model(2*N, *model_args).to(device)
     else:
@@ -657,7 +649,7 @@ def main():
         assert test_dataset.resolution == args.healpix_res, "resolution of test dataset doesn't match with input dataset"
         valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if args.foldername_valtest is not None else None
 
-        loss_test = test_epoch(test_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, checkWithActualCompression=True, only_npy=args.only_npy_valtest, single_conv=args.single_conv, ar_hops=args.autoregressive_hops, ar_single_conv=not args.ar_no_single_conv, save_color=args.valtest_color, skip_tested=args.skip_tested)
+        loss_test = test_epoch(test_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, checkWithActualCompression=True, only_npy=args.only_npy_valtest, single_conv=args.single_conv, ar_hops=args.autoregressive_hops, save_color=args.valtest_color, skip_tested=args.skip_tested)
         print("Loss test:", ', '.join([f'{k}={v:6.4f}' for k, v in loss_test.items()]), flush=True)
         os.makedirs(args.out_dir, exist_ok=True)
         output_fileAddr = os.path.join(args.out_dir, args.filename_test_results+'.npz')
@@ -687,7 +679,7 @@ def main():
         os.makedirs(plotGradFolder, exist_ok=True)
     perform_validation = False
     for epoch in range(last_epoch + 1, args.max_epochs): # epoch=0...max_epochs-1, printing and checkpoint saving in 1...max_epochs
-        loss_train = train_epoch(train_dataloader, struct_loader, net, criterion, optimizer, optimizer_aux, args.patch_res_train, args.n_patch_per_sample, args.print_freq, epoch, args.clip_max_norm, plotGradFolder, args.single_conv, ar_hops=args.autoregressive_hops, ar_single_conv=not args.ar_no_single_conv)
+        loss_train = train_epoch(train_dataloader, struct_loader, net, criterion, optimizer, optimizer_aux, args.patch_res_train, args.n_patch_per_sample, args.print_freq, epoch, args.clip_max_norm, plotGradFolder, args.single_conv, ar_hops=args.autoregressive_hops)
 
         if epoch == 0:
             print(f"saving config.txt file in {args.out_dir}", flush=True)
@@ -705,7 +697,7 @@ def main():
             if perform_validation:
                 saveVis = (((epoch+1) % args.interval_save_valtest == 0) or ((epoch+1) == args.max_epochs)) and (args.foldername_valtest is not None)
                 valTestVisFolder = os.path.join(args.out_dir, args.foldername_valtest) if saveVis else None
-                loss_validation = test_epoch(validation_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, epoch, only_npy=args.only_npy_valtest, single_conv=args.single_conv, ar_hops=args.autoregressive_hops, ar_single_conv=not args.ar_no_single_conv, save_color=args.valtest_color)
+                loss_validation = test_epoch(validation_dataloader, struct_loader, net, criterion, args.patch_res_valtest, valTestVisFolder, args.print_freq, epoch, only_npy=args.only_npy_valtest, single_conv=args.single_conv, ar_hops=args.autoregressive_hops, save_color=args.valtest_color)
                 list_mean_losses_validation[epoch] = loss_validation
                 loss_str = f"Loss validation: Epoch [{epoch+1:04n}/{args.max_epochs:04n}]: " + ', '.join([f'{k}={v:6.4f}' for k, v in loss_validation.items()])
                 print(loss_str, flush=True)

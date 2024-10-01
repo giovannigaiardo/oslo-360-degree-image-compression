@@ -49,7 +49,7 @@ class SDPAConv (torch.nn.Module):
             if valid_index is not None: valid_index = valid_index[:, :self.kernel_size-1]
         
         if self.mask in ['A', 'B']: # set future neighbors to zero
-            neighbors_weights = torch.mul(neighbors_weights, (neighbors_indices < torch.arange(x.size(1), device=neighbors_weights.device).view(-1, 1)))
+            neighbors_weights = torch.mul(neighbors_weights, (neighbors_indices < torch.arange(x.size(1), device=neighbors_weights.device).view(-1, 1))) # type: ignore
         if self.mask != 'A': # current node included in convolution
             out = torch.matmul(x, self.weight[0])
         else:

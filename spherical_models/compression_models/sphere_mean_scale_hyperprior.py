@@ -15,11 +15,8 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
         N (int): Number of channels
         M (int): Number of channels in the expansion layers (last layer of the encoder)
     """
-    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', single_conv:bool=False, context_model:str='', arrelu:bool=False, arabs:bool=False, arhops:int=2, ar_single_conv:bool=True, corr_relu:bool=True, **kwargs):
-        if arabs:
-            warnings.warn("arabs=True (input abs values to context model) is not recommended for SphereMeanScaleHyperprior, setting it to False")
-            arabs = False
-        super().__init__(N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention, activation, single_conv, context_model, arrelu, arabs, arhops, ar_single_conv, **kwargs)
+    def __init__(self, N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention:bool=False, activation:str='GDN', single_conv:bool=False, context_model:str='', arhops:int=2, **kwargs):
+        super().__init__(N, M, conv_name, skip_conn_aggr, pool_func, unpool_func, attention, activation, single_conv, context_model, arhops, **kwargs)
         ####################### h_s #######################
         self.h_s = torch.nn.ModuleList()
         self.h_s.append(SLB_Upsample(conv_name, N, M, hop=2, single_conv=single_conv, skip_conn_aggr=skip_conn_aggr,
@@ -30,17 +27,12 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
                                      unpool_func=unpool_func, unpool_size_sqrt=2))
         # effective hop=1 => num_conv = 1, and there is no Upsampling
         self.h_s.append(SLB_Upsample(conv_name, M*3//2, M*2, hop=1, single_conv=single_conv, skip_conn_aggr=None,
-                                     **({} if corr_relu else {'activation':"ReLU", 'activation_args':{"inplace": True}})
-                                     ))
+                                     activation=None))
         ################## Context Model ##################
         if context_model:
             mask = 'full' if context_model=='full' else 'A'
-            if arrelu:
-                self.autoregressive = SLB_Downsample(conv_name, M, M*2, hop=arhops, single_conv=ar_single_conv, skip_conn_aggr=skip_conn_aggr,
-                                     activation="ReLU", activation_args={"inplace": True}, mask=mask)
-            else: # default
-                self.autoregressive = SLB_Downsample(conv_name, M, M*2, hop=arhops, single_conv=ar_single_conv, skip_conn_aggr=skip_conn_aggr,
-                                     activation=None, mask=mask)
+            self.autoregressive = SLB_Downsample(conv_name, M, M*2, hop=arhops, single_conv=True, skip_conn_aggr=skip_conn_aggr,
+                                    activation=None, mask=mask)
             self.combine_ar_hp = torch.nn.Sequential(
                 SLB_Downsample('SDPAConv', M*12//3, M*10//3, hop=1, skip_conn_aggr=skip_conn_aggr,
                                activation="ReLU", activation_args={"inplace": True}, conv1x1=True),
@@ -214,12 +206,11 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
                 n,
                 neighbors_indices,
                 neighbors_weights,
-                self.ar_single_conv,
-                skipconn,
+                single_conv=True,
+                skipconn=skipconn,
                 masked=True,
             )
-            if self.arrelu:
-                ctx_p = torch.nn.functional.relu(ctx_p)
+
             # 1x1 conv for the entropy parameters prediction network, so
             # we only keep the elements in the "center"
             p = params[:, n:n+1, :]
@@ -324,8 +315,8 @@ class SphereMeanScaleHyperprior(SphereScaleHyperprior):
                 n,
                 neighbors_indices,
                 neighbors_weights,
-                self.ar_single_conv,
-                skipconn,
+                single_conv=True,
+                skipconn=skipconn,
                 masked=False,
             )
             # 1x1 conv for the entropy parameters prediction network, so
