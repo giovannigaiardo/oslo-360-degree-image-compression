@@ -106,5 +106,5 @@ def set_seed(seed):
 
     # Additionally, some operations on a GPU are implemented stochastic for efficiency
     # We want to ensure that all operations are deterministic on GPU (if used) for reproducibility
-    th.backends.cudnn.determinstic = True
-    th.backends.cudnn.benchmark = False
+    th.backends.cudnn.determinstic = True # type: ignore
+    th.backends.cudnn.benchmark = False # type: ignore

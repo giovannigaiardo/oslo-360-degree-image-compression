@@ -7,21 +7,19 @@ from PIL import Image
 import re
 import pirt
 
+
 def is_power2(num):
     """states if a number is a power of two"""
     return np.logical_and(num != 0, (num & (num - 1)) == 0)
 
-
 def vectorize_with_zigzag_order(a):
     return np.concatenate([np.diagonal(a[::-1, :], k)[::(2 * (k % 2) - 1)] for k in range(1 - a.shape[0], a.shape[0])])
-
 
 def scale_range(input, output_min, output_max):
     input += -(np.min(input))
     input /= np.max(input) / (output_max - output_min)
     input += output_min
     return input
-
 
 def extract_filename(path):
     head, tail = ntpath.split(path)
@@ -32,11 +30,9 @@ def extract_fileExtension(path):
     filename, file_extension = os.path.splitext(path)
     return file_extension
 
-
 def checkConsecutive(l):
-    # Check if list contains consecutive numbers
+    """Check if list contains consecutive numbers"""
     return sorted(l) == list(range(min(l), max(l)+1))
-
 
 def get_indexesDuplicateItems(seq):
     tally = defaultdict(list)
@@ -44,9 +40,8 @@ def get_indexesDuplicateItems(seq):
         tally[item].append(i)
     return dict([(key, locs) for key, locs in tally.items()])
 
-
 def imread(path, dsize=None):
-    # Reads (and, optionally, resizes) an image.
+    'Reads (and, optionally, resizes) an image.'
     I = Image.open(path)
 
     if dsize is not None:
@@ -54,10 +49,9 @@ def imread(path, dsize=None):
 
     return np.array(I)
 
-
-def sumOfAP(a, d, n): # sum of Arithmetic Progression (forced to return an integer by // in //2)
-        return (n * (2 * a + (n - 1) * d)) // 2
-
+def sumOfAP(a, d, n):
+    """sum of Arithmetic Progression (forced to return an integer by // in //2)"""
+    return (n * (2 * a + (n - 1) * d)) // 2
 
 def remap(value, maxInput, minInput, maxOutput, minOutput):
     value = np.clip(value, minInput, maxInput)
@@ -79,19 +73,19 @@ def sampleEquirectangular(equi_img, colat, lon, flip, interpolation):
 
     y = (colat.ravel()/np.pi) * equi_img.shape[0]
     lon[lon < 0.] += 2 * np.pi
-    lon[lon > 2 * np.pi] -= 2 * np.pi 
+    lon[lon > 2 * np.pi] -= 2 * np.pi
     x = (lon.ravel() / (2 * np.pi)) * equi_img.shape[1]
 
     if interpolation=="lanczos":
         values = []
         for c in range(equi_img.shape[2]):
-            tmp = pirt.warp(equi_img[..., c].astype('float64'), (x, y), order="cubic", spline_type="Lanczos")
+            tmp = pirt.warp(equi_img[..., c].astype('float64'), (x, y), order="cubic", spline_type="Lanczos") # type: ignore
             values += [tmp]
 
         values = np.stack(values, axis=-1)
         np.clip(values, 0, 255, out=values)
 
-    elif interpolation=="bilinear":
+    else: # interpolation=="bilinear":
         np.clip(y - 0.5, 0., equi_img.shape[0] - 1., out=y)
         x = x - 0.5
         x[x<0] += equi_img.shape[1]
@@ -113,7 +107,7 @@ def sampleEquirectangular(equi_img, colat, lon, flip, interpolation):
 
         frac_x = np.expand_dims(frac_x, axis=1)
         frac_y = np.expand_dims(frac_y, axis=1)
-
+        # interpolation
         values = (1. - frac_x) * (1. - frac_y) * equi_img[i0, j0, :] + \
                  frac_x * (1. - frac_y) * equi_img[i1, j0, :] + \
                  (1. - frac_x) * frac_y * equi_img[i0, j1, :] + \
@@ -167,9 +161,8 @@ class ProgressMeter(object):
 
 
 def read_RDfile(file_addr, deleteAverageField):
-
     def replace_brackets_and_avg(line):
-        # replace any kind of content between brackets "(\[(.*?)\])" and if there is zero or one word "Avg" before brackets with an empty space
+        """replace any kind of content between brackets "([(.*?)])" and if there is zero or one word "Avg" before brackets with an empty space"""
         return re.sub(r'(Avg)?\[(.*?)\]', " ", line)
 
     assert os.path.isfile(file_addr), "File does not exist"
@@ -221,7 +214,6 @@ def read_RDfile(file_addr, deleteAverageField):
     # print(dict_rd)
     return dict_rd
 
-
 def bits2Bytes(bits, to, bsize=1024):
     """convert bytes to megabytes, etc.
        sample code:
@@ -236,3 +228,36 @@ def bits2Bytes(bits, to, bsize=1024):
         r = [b / bsize for b in r]
 
     return(r)
+
+def human_readable_number(num):
+    """get a number as string in a human readable format, e.g., 1.2e6->'1.2M'
+        the maximum unit is P (Peta)
+       sample code:
+           print('#parameters= ' + human_readable_number(1.2e6)))
+       sample output:
+           #parameters= 1.2M
+    """
+    u = ''
+    units = ['', 'K', 'M', 'G', 'T']
+    for i, unit in enumerate(units):
+        if abs(num) < 1000:
+            u = unit
+            break
+        num /= 1000
+        if i==(len(units)-1): u = 'P'
+    return f'{num:.3f}'.rstrip('0').rstrip('.') + str(u)
+
+def format_seconds(s):
+    """get seconds as string in the format [<days>d ][<hours>h ][<minutes>m ]<seconds>s, e.g., 61.4->'1m 1s'
+       sample code:
+           print('Time: ' + format_seconds(61.4)))
+       sample output:
+           Time: 1m 1s
+    """
+    d, h, m, s = int(s // 86400), int((s%86400) // 3600), int((s%3600) // 60), int(s % 60)
+    out = ''
+    if d: out += f'{d}d '
+    if d or h: out += f'{h}h '
+    if d or h or m: out += f'{m}m '
+    out += f'{s}s'
+    return out

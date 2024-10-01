@@ -7,14 +7,15 @@ import healpy as hp
 import random
 
 class HealpixDataset(Dataset):
-    def __init__(self, file_address, transform=None):
-
+    def __init__(self, file_address, transform=None, tmp_dir:str=''):
         with open(file_address, 'r') as f:
             # lines = f.readlines()
             lines = f.read().splitlines()
             #This line is a comment. The secong line after this comment is the healpix resolution used for sampling. The third line is the root directory where the files are located. Then, all file names are listed
             self.resolution = int(lines[1])
             self.root_dir = lines[2]
+            if tmp_dir:
+                self.root_dir = os.path.join(tmp_dir, os.path.basename(self.root_dir))
             self.list_filenames = lines[3:]
             nside = hp.order2nside(self.resolution)  # == 2 ** sampling_resolution
             self.nPix = hp.nside2npix(nside)
@@ -67,22 +68,21 @@ class HEALPixNCrop(object):
             self.n = n
         self.mode = mode
 
-        if self.mode is "fixed_shuffle":
+        if self.mode == "fixed_shuffle":
             self.patch_ids = random.sample(range(self.n_divisions), self.n) # Return a n length list of unique elements chosen from range(self.n_divisions)
-        elif self.mode is "fixed_north_to_south_sweep":
-            id_in_ring_scheme = np.linspace(0, self.n_divisions-1, num=self.n, dtype=np.int)
+        elif self.mode == "fixed_north_to_south_sweep":
+            id_in_ring_scheme = np.linspace(0, self.n_divisions-1, num=self.n, dtype=int)
             self.patch_ids = hp.ring2nest(nside_patch, id_in_ring_scheme)
 
     def __call__(self, sample):
         assert len(sample["features"]) == self.nPix, "size doesn't match with init size"
 
-        if self.mode is "random":
+        if self.mode == "random":
             self.patch_ids = random.sample(range(self.n_divisions), self.n) # Return a n length list of unique elements chosen from range(self.n_divisions)
 
-        crops = [None] * self.n
+        crops = [[]] * self.n
         for i in range(self.n):
-            new_crop = sample["features"][self.nPix_per_patch * self.patch_ids[i]: self.nPix_per_patch * (self.patch_ids[i]+1), :]
-            crops[i] = new_crop
+            crops[i] = sample["features"][self.nPix_per_patch * self.patch_ids[i]: self.nPix_per_patch * (self.patch_ids[i]+1), :]
 
         return {"features": np.stack(crops), "patch_id": self.patch_ids}
 
@@ -92,7 +92,6 @@ class ToTensor(object):
         self.toRange_minusOne_to_plusOne = to_range_minusOne_to_plusOne
 
     def __call__(self, sample):
-
         sample["features"] = torch.FloatTensor(sample["features"]).div(255.)
         if self.toRange_minusOne_to_plusOne:
             sample["features"] = sample["features"] * 2.0 - 1.0
