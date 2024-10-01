@@ -1,14 +1,9 @@
 """Append mean values to results txt file."""
 import argparse
-import json
-import multiprocessing as mp
-import sys, os
+import sys
 
-from collections import defaultdict
-from itertools import starmap
 from pathlib import Path
 from typing import List
-from math import nan
 import numpy as np
 
 from .codecs import AV1, BPG, HM, JPEG, JPEG2000, TFCI, VTM, Codec, WebP

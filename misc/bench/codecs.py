@@ -315,7 +315,6 @@ class BinaryCodec(Codec):
     def setup_args(cls, _parser):
         pass
     
-    # TODO patch_size
     def _run_impl(self, in_filepath, quality, patch_size=None):
         fd0, png_filepath = mkstemp(suffix=".png")
         fd1, out_filepath = mkstemp(suffix=self.fmt)
@@ -355,7 +354,7 @@ class BinaryCodec(Codec):
     def _get_decode_cmd(self, out_filepath, rec_filepath):
         raise NotImplementedError()
 
-# TODO patch_size
+
 class JPEG2000(BinaryCodec):
     """Use ffmpeg version.
     (Not built-in support in default Pillow builds)
@@ -395,7 +394,7 @@ class JPEG2000(BinaryCodec):
         cmd = ["ffmpeg", "-loglevel", "panic", "-y", "-i", out_filepath, rec_filepath]
         return cmd
 
-# TODO patch_size
+
 class BPG(BinaryCodec):
     """BPG from Fabrice Bellard."""
 
@@ -477,7 +476,7 @@ class BPG(BinaryCodec):
         cmd = [self.decoder_path, "-o", rec_filepath, out_filepath]
         return cmd
 
-# TODO patch_size
+
 class TFCI(BinaryCodec):
     """Tensorflow image compression format from tensorflow/compression"""
 
@@ -711,7 +710,7 @@ class VTM(Codec):
         
         return out, rec
 
-# TODO patch_size
+
 class HM(Codec):
     """HM: H.265/HEVC reference software"""
 
@@ -851,7 +850,7 @@ class HM(Codec):
         )
         return out, rec
 
-# TODO patch_size
+
 class AV1(Codec):
     """AV1: AOM reference software"""
 
