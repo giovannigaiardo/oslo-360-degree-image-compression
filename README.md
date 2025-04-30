@@ -1,5 +1,5 @@
 ## Introduction
-This is the PyTorch implementation of our paper "**OSLO: On-the-Sphere Learning for Omnidirectional images and its application to 360-degree image compression**" accepted in **IEEE Transactions on Image Processing** with the extensions of out paper "**OSLO-IC: On-the-Sphere Learned Omnidirectional Image Compression with Attention Modules and Spatial Context**" submitted to **ICASSP 2025**. In case of using this code, please cite our paper as mentioned in section [Citation](#citation). Some pretrained models and a few 360-degree images are provided in [oslo_data](https://gitlab.inria.fr/on-the-sphere-learning-for-omnidirectional-images-oslo/oslo_data.git). Note that in our paper we used  SUN360 equirectangular image database of size 9104×4552 for experiments, but the provided images in **oslo_data** repository are different from the SUN360 images.
+This is the PyTorch implementation of our paper "**OSLO: On-the-Sphere Learning for Omnidirectional images and its application to 360-degree image compression**" accepted in **IEEE Transactions on Image Processing** with the extensions of out paper "**OSLO-IC: On-the-Sphere Learned Omnidirectional Image Compression with Attention Modules and Spatial Context**" accepted for **ICASSP 2025**. In case of using this code, please cite our work as mentioned in section [Citation](#citation). Some pretrained models and a few 360-degree images are provided in [oslo_data](https://gitlab.inria.fr/on-the-sphere-learning-for-omnidirectional-images-oslo/oslo_data.git). Note that in our paper we used  SUN360 equirectangular image database of size 9104×4552 for experiments, but the provided images in **oslo_data** repository are different from the SUN360 images.
 
 
 ## Prerequisites
@@ -187,11 +187,10 @@ python ./misc/create_mollweide_projection.py -i ../oslo_data/Healpix_res_10/heal
 This code is licensed under **GNU General Public License v3.0**.
 
 ## <a id="citation"></a> Citation
-If you use this project, please cite our relevant publication:
+If you use this project, please cite our relevant publications:
 
 ```
 @ARTICLE{mahmoudian2022oslo,
-
   author={Mahmoudian Bidgoli, Navid and de A. Azevedo, Roberto G. and Maugey, Thomas and Roumy, Aline and Frossard, Pascal},
   journal={IEEE Transactions on Image Processing}, 
   title={OSLO: On-the-Sphere Learning for Omnidirectional Images and Its Application to 360-Degree Image Compression}, 
@@ -200,6 +199,14 @@ If you use this project, please cite our relevant publication:
   number={},
   pages={5813-5827},
   doi={10.1109/TIP.2022.3202357},
+}
+@INPROCEEDINGS{10889131,
+  author={Wawerek-López, Paul and Bidgoli, Navid Mahmoudian and Frossard, Pascal and Kaup, André and Maugey, Thomas},
+  booktitle={IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)}, 
+  title={OSLO-IC: On-the-Sphere Learned Omnidirectional Image Compression with Attention Modules and Spatial Context}, 
+  year={2025},
+  pages={1-5},
+  doi={10.1109/ICASSP49660.2025.10889131},
 }
 ```
 
