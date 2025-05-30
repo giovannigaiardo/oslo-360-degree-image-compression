@@ -592,7 +592,7 @@ def main():
 
     if args.checkpoint_file:  # load from previous checkpoint
         print("Loading", args.checkpoint_file)
-        checkpoint = torch.load(args.checkpoint_file, map_location=device)
+        checkpoint = torch.load(args.checkpoint_file, map_location=device, weights_only=False)
         last_epoch = checkpoint["epoch"]
         net.load_state_dict((checkpoint["net_state_dict"]))
         net.update(force=True)  # update the model CDFs parameters.
@@ -635,7 +635,7 @@ def main():
     elif args.weight_transfer: # load from pretrained CompressAI model
         fp_pretrained = wt_utils.download_pretrained_model(model_name, args.lmbda, args.quality, args.foldername_pretrained)
         print("Loading", fp_pretrained)
-        pretrained = torch.load(fp_pretrained, map_location=device)
+        pretrained = torch.load(fp_pretrained, map_location=device, weights_only=False)
         pretrained = wt_utils.transform_state_dict(pretrained, args.single_conv)
         net.load_state_dict(pretrained)
         net.update(force=True)  # update the model CDFs parameters.
