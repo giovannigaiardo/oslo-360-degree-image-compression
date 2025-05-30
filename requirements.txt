@@ -4,3 +4,4 @@ pirt
 healpy
 networkx
 compressai
+bjontegaard
