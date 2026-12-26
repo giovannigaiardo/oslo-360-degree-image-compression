@@ -1,0 +1,22 @@
+[project]
+name = "oslo-360-degree-image-compression"
+version = "0.1.0"
+description = "OSLO: On-the-Sphere Learning for Omnidirectional images and its application to 360-degree image compression"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "bjontegaard>=1.3.0",
+    "compressai>=1.2.8",
+    "healpy>=1.19.0",
+    "networkx>=3.7",
+    "numpy>=1.26.4",
+    "opencv-python>=4.11.0.86",
+    "pirt>=2.1.1",
+]
+
+[project.scripts]
+oslo-360-degree-image-compression = "oslo_360_degree_image_compression:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
